@@ -2,13 +2,19 @@ import os
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Optional
+from dotenv import load_dotenv
 from jose import JWTError, jwt
 import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
 # --- CẤU HÌNH BẢO MẬT JWT ---
-SECRET_KEY = "khoa-luan-tot-nghiep-ai-invoice-secret-key"  # Trong thực tế nên để vào file .env
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("Biến môi trường SECRET_KEY chưa được cấu hình trong file .env")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # Token có hạn 1 ngày
 
@@ -55,7 +61,6 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     return encoded_jwt
 
 # --- CƠ SỞ DỮ LIỆU SQLITE CHO USER ---
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_NAME = os.path.join(BASE_DIR, "users.db")
 
 def init_user_db():

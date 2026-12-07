@@ -3,6 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getInvoices } from '../services/api';
 import { parseInvoiceDate } from './Dashboard';
 import {
+  detectClientCurrency,
+  getInvoiceExchangeRate,
+  getInvoiceVndAmount,
+  isForeignCurrency,
+  formatMoney,
+  formatVND,
+  formatInvoiceAmountWithVnd,
+} from '../utils/currency';
+import {
   Search,
   SlidersHorizontal,
   Download,
@@ -88,11 +97,15 @@ function downloadExcelXLS(invoices, summary, filename) {
 
   const rowsHtml = invoices
     .map((inv, idx) => {
+      const curr = detectClientCurrency(inv);
+      const rate = getInvoiceExchangeRate(inv);
+      const vndVal = getInvoiceVndAmount(inv);
       const itemsStr = Array.isArray(inv.items)
         ? inv.items
             .map((it) => `${it.item_name || it.name || ''} (x${it.quantity || 1})`)
             .join('; ')
         : '';
+      const numFmt = curr === 'VND' ? "'\\#\\,\\#\\#0'" : "'\\#\\,\\#\\#0\\.00'";
       return `
         <tr>
           <td style="text-align:center;">${idx + 1}</td>
@@ -102,9 +115,12 @@ function downloadExcelXLS(invoices, summary, filename) {
           <td style="text-align:center;">${escHtml(inv.date || '')}</td>
           <td>${escHtml(inv.invoice_type || 'Hóa đơn')}</td>
           <td style="text-align:center;">${inv.is_submitted ? 'Đã xác nhận' : 'Chờ xác nhận'}</td>
-          <td style="text-align:right;mso-number-format:'\\#\\,\\#\\#0';">${Number(inv.subtotal || 0)}</td>
-          <td style="text-align:right;mso-number-format:'\\#\\,\\#\\#0';">${Number(inv.tax_amount || 0)}</td>
-          <td style="text-align:right;font-weight:bold;color:#4F46E5;mso-number-format:'\\#\\,\\#\\#0';">${Number(inv.total_amount || 0)}</td>
+          <td style="text-align:center;font-weight:bold;">${escHtml(curr)}</td>
+          <td style="text-align:right;mso-number-format:${numFmt};">${Number(inv.subtotal || 0)}</td>
+          <td style="text-align:right;mso-number-format:${numFmt};">${Number(inv.tax_amount || 0)}</td>
+          <td style="text-align:right;font-weight:bold;mso-number-format:${numFmt};">${Number(inv.total_amount || 0)}</td>
+          <td style="text-align:right;mso-number-format:'\\#\\,\\#\\#0';">${Number(rate || 1)}</td>
+          <td style="text-align:right;font-weight:bold;color:#4F46E5;mso-number-format:'\\#\\,\\#\\#0';">${vndVal}</td>
           <td>${escHtml(itemsStr)}</td>
         </tr>`;
     })
@@ -126,9 +142,9 @@ function downloadExcelXLS(invoices, summary, filename) {
   </head>
   <body>
     <table>
-      <tr><td colspan="11" class="title">BÁO CÁO DANH SÁCH HÓA ĐƠN &amp; CHI TIÊU (INVOICE AI)</td></tr>
-      <tr><td colspan="11" class="sub">Ngày xuất báo cáo: ${new Date().toLocaleString('vi-VN')} | Tổng số hóa đơn: ${summary.count} | Tổng chi tiêu: ${Number(summary.total).toLocaleString('vi-VN')} đ</td></tr>
-      <tr><td colspan="11"></td></tr>
+      <tr><td colspan="14" class="title">BÁO CÁO DANH SÁCH HÓA ĐƠN &amp; CHI TIÊU (INVOICE AI)</td></tr>
+      <tr><td colspan="14" class="sub">Ngày xuất báo cáo: ${new Date().toLocaleString('vi-VN')} | Tổng số hóa đơn: ${summary.count} | Tổng chi tiêu quy đổi: ${Number(summary.total).toLocaleString('vi-VN')} đ</td></tr>
+      <tr><td colspan="14"></td></tr>
       <thead>
         <tr>
           <th>STT</th>
@@ -138,16 +154,19 @@ function downloadExcelXLS(invoices, summary, filename) {
           <th>Ngày Hóa Đơn</th>
           <th>Phân Loại</th>
           <th>Trạng Thái</th>
-          <th>Tạm Tính (VNĐ)</th>
-          <th>Thuế VAT (VNĐ)</th>
-          <th>Tổng Thanh Toán (VNĐ)</th>
+          <th>Tiền Tệ</th>
+          <th>Tạm Tính (Gốc)</th>
+          <th>Thuế VAT (Gốc)</th>
+          <th>Tổng Tiền (Gốc)</th>
+          <th>Tỷ Giá (VNĐ)</th>
+          <th>Tổng Quy Đổi (VNĐ)</th>
           <th>Chi Tiết Mặt Hàng</th>
         </tr>
       </thead>
       <tbody>
         ${rowsHtml}
         <tr class="sum">
-          <td colspan="9" style="text-align:right;">TỔNG CỘNG (${summary.count} HÓA ĐƠN):</td>
+          <td colspan="12" style="text-align:right;">TỔNG CỘNG QUY ĐỔI (${summary.count} HÓA ĐƠN):</td>
           <td style="text-align:right;color:#4F46E5;mso-number-format:'\\#\\,\\#\\#0';">${Number(summary.total)}</td>
           <td></td>
         </tr>
@@ -343,7 +362,7 @@ export default function History() {
         return false;
       }
 
-      const amt = Number(inv.total_amount) || 0;
+      const amt = getInvoiceVndAmount(inv);
       if (minAmt !== null && amt < minAmt) return false;
       if (maxAmt !== null && amt > maxAmt) return false;
 
@@ -359,10 +378,10 @@ export default function History() {
 
     list.sort((a, b) => {
       if (filterParams.sortBy === 'amount_desc') {
-        return (Number(b.total_amount) || 0) - (Number(a.total_amount) || 0);
+        return getInvoiceVndAmount(b) - getInvoiceVndAmount(a);
       }
       if (filterParams.sortBy === 'amount_asc') {
-        return (Number(a.total_amount) || 0) - (Number(b.total_amount) || 0);
+        return getInvoiceVndAmount(a) - getInvoiceVndAmount(b);
       }
       if (filterParams.sortBy === 'store_asc') {
         return (a.store_name || '').localeCompare(b.store_name || '', 'vi');
@@ -420,7 +439,7 @@ export default function History() {
     }
 
     const stamp = new Date().toISOString().slice(0, 10);
-    const totalSum = targetExportInvoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0);
+    const totalSum = targetExportInvoices.reduce((s, i) => s + getInvoiceVndAmount(i), 0);
 
     if (exportType === 'excel') {
       downloadExcelXLS(
@@ -441,9 +460,12 @@ export default function History() {
         'Ngày Hóa Đơn',
         'Phân Loại',
         'Trạng Thái',
-        'Tạm Tính (VND)',
-        'Thuế VAT (VND)',
-        'Tổng Thanh Toán (VND)',
+        'Tiền Tệ',
+        'Tạm Tính (Gốc)',
+        'Thuế VAT (Gốc)',
+        'Tổng Thanh Toán (Gốc)',
+        'Tỷ Giá (VNĐ)',
+        'Tổng Quy Đổi (VNĐ)',
         'Chi Tiết Mặt Hàng',
       ];
       const rows = targetExportInvoices.map((inv, idx) => [
@@ -454,9 +476,12 @@ export default function History() {
         inv.date || '',
         inv.invoice_type || 'Hóa đơn',
         inv.is_submitted ? 'Đã xác nhận' : 'Chờ xác nhận',
+        detectClientCurrency(inv),
         Number(inv.subtotal || 0),
         Number(inv.tax_amount || 0),
         Number(inv.total_amount || 0),
+        getInvoiceExchangeRate(inv),
+        getInvoiceVndAmount(inv),
         Array.isArray(inv.items)
           ? inv.items.map((it) => `${it.item_name || it.name || ''} (x${it.quantity || 1})`).join('; ')
           : '',
@@ -470,7 +495,7 @@ export default function History() {
     setTimeout(() => setToast(null), 3200);
   };
 
-  const totalAmount = filtered.reduce((sum, inv) => sum + (Number(inv.total_amount) || 0), 0);
+  const totalAmount = filtered.reduce((sum, inv) => sum + getInvoiceVndAmount(inv), 0);
   const verifiedCount = filtered.filter((inv) => inv.is_submitted).length;
 
   const formatCurrency = (amount) => {
@@ -886,11 +911,18 @@ export default function History() {
                   <div>
                     <div className="inv-card-id">#{inv.invoice_id?.slice(-8)}</div>
                     <div className="inv-card-amount">
-                      {inv.invoice_type === 'Document/Form'
-                        ? itemCount > 0
-                          ? `${itemCount} trường thông tin`
-                          : 'Tài liệu / Biểu mẫu'
-                        : formatCurrency(inv.total_amount)}
+                      {inv.invoice_type === 'Document/Form' ? (
+                        itemCount > 0 ? `${itemCount} trường thông tin` : 'Tài liệu / Biểu mẫu'
+                      ) : (
+                        <>
+                          <div>{formatMoney(inv.total_amount, detectClientCurrency(inv))}</div>
+                          {isForeignCurrency(detectClientCurrency(inv)) && (
+                            <div style={{ fontSize: '11.5px', color: '#10b981', fontWeight: 600, marginTop: '2px' }}>
+                              ≈ {formatVND(getInvoiceVndAmount(inv))}
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
                   <span className="inv-card-arrow" style={{ display: 'inline-flex' }}>

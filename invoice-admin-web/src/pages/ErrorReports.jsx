@@ -74,6 +74,22 @@ export default function ErrorReports() {
             buttonStyle = { padding: '6px 14px', fontSize: '12px', opacity: 0.7 };
           }
 
+          const tType = r.target_type || (String(r.invoice_id || '').startsWith('CHAT:') ? 'chat' : 'invoice');
+          const targetPrefix =
+            tType === 'chat'
+              ? 'Cuộc trò chuyện'
+              : tType === 'account'
+              ? 'Tài khoản'
+              : tType === 'system' || r.invoice_id === 'Hệ thống'
+              ? 'Hệ thống'
+              : 'Hóa đơn';
+          const targetText =
+            tType === 'system' || r.invoice_id === 'Hệ thống'
+              ? 'Hệ thống chung'
+              : r.target_label && r.target_label !== r.invoice_id && tType === 'invoice'
+              ? `${r.target_label} (${r.invoice_id})`
+              : r.target_label || r.invoice_id || 'Hệ thống chung';
+
           return (
             <ErrorCard 
               key={r.id}
@@ -81,10 +97,11 @@ export default function ErrorReports() {
               tag={tag} 
               tagColor={tagColor} 
               tagBg={tagBg}
-              title="Lỗi báo cáo từ ứng dụng" 
+              title={tType === 'chat' ? 'Báo cáo lỗi Trợ lý AI' : 'Lỗi báo cáo từ ứng dụng'} 
               desc={r.description} 
               user={r.full_name || r.username} 
-              inv={r.invoice_id || "Hệ thống"} 
+              targetPrefix={targetPrefix}
+              inv={targetText} 
               buttonText={buttonText}
               buttonStyle={buttonStyle}
               isLoading={loadingId === r.id}
@@ -108,7 +125,7 @@ function ErrorStatCard({ icon, title, value, trend, trendColor }) {
   );
 }
 
-function ErrorCard({ id, tag, tagColor, tagBg, title, desc, user, inv, buttonText, buttonStyle, isLoading, onAction }) {
+function ErrorCard({ id, tag, tagColor, tagBg, title, desc, user, targetPrefix = 'Hóa đơn', inv, buttonText, buttonStyle, isLoading, onAction }) {
   return (
     <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
       <div>
@@ -117,10 +134,10 @@ function ErrorCard({ id, tag, tagColor, tagBg, title, desc, user, inv, buttonTex
           <div style={{ fontSize: '11px', fontWeight: '700', color: tagColor, backgroundColor: tagBg, padding: '4px 10px', borderRadius: '20px' }}>{tag}</div>
         </div>
         <div style={{ fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>{title}</div>
-        <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '24px', lineHeight: '1.6' }}>{desc}</div>
+        <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '24px', lineHeight: '1.6', whiteSpace: 'pre-line' }}>{desc}</div>
       </div>
-      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '16px', fontSize: '12px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>Người gửi: <span style={{ fontWeight: '600', color: 'var(--text-main)' }}>{user}</span> • Hóa đơn: <span style={{ fontWeight: '600', color: 'var(--text-main)' }}>{inv}</span></div>
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: '16px', fontSize: '12px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+        <div>Người gửi: <span style={{ fontWeight: '600', color: 'var(--text-main)' }}>{user}</span> • {targetPrefix}: <span style={{ fontWeight: '600', color: 'var(--text-main)' }}>{inv}</span></div>
         <button 
           className="btn" 
           style={buttonStyle}

@@ -1,0 +1,206 @@
+{
+  "dataset_dir": "D:\\D\\Invoice\\Dataset\\SROIE2019\\test\\img",
+  "box_dir": "D:\\D\\Invoice\\Dataset\\SROIE2019\\test\\box",
+  "samples": [
+    {
+      "sample_id": "X00016469670",
+      "filename": "X00016469670.jpg",
+      "store_name": "OJC MARKETING SDN BHD",
+      "store_aliases": ["OJC MARKETING SDN. BHD.", "OJC MARKETING"],
+      "date": "15/01/2019",
+      "total_amount": 193.00
+    },
+    {
+      "sample_id": "X00016469671",
+      "filename": "X00016469671.jpg",
+      "store_name": "OJC MARKETING SDN BHD",
+      "store_aliases": ["OJC MARKETING SDN. BHD.", "OJC MARKETING"],
+      "date": "02/01/2019",
+      "total_amount": 170.00
+    },
+    {
+      "sample_id": "X51005200931",
+      "filename": "X51005200931.jpg",
+      "store_name": "PERNIAGAAN ZHENG HUI",
+      "store_aliases": [],
+      "date": "09/02/2018",
+      "total_amount": 436.20
+    },
+    {
+      "sample_id": "X51005230605",
+      "filename": "X51005230605.jpg",
+      "store_name": "PETRON BKT LANJAN SB",
+      "store_aliases": ["PETRON BKT LANJAN", "ALSERKAM ENTERPRISE", "PETRON BKT LANJAN SB ALSERKAM ENTERPRISE"],
+      "date": "01/02/2018",
+      "total_amount": 4.90
+    },
+    {
+      "sample_id": "X51005230616",
+      "filename": "X51005230616.jpg",
+      "store_name": "GERBANG ALAF RESTAURANTS SDN BHD",
+      "store_aliases": ["MCDONALD'S", "MCDONALDS", "MCDONALD'S PETRONAS TAMAN MELATI DT", "GOLDEN ARCHES RESTAURANTS SDN BHD"],
+      "date": "18/01/2018",
+      "total_amount": 38.90
+    },
+    {
+      "sample_id": "X51005230621",
+      "filename": "X51005230621.jpg",
+      "store_name": "SIN LIANHAP SDN BHD",
+      "store_aliases": ["SIN LIANHAP SDN. BHD."],
+      "date": "05/02/2018",
+      "total_amount": 7.30
+    },
+    {
+      "sample_id": "X51005230648",
+      "filename": "X51005230648.jpg",
+      "store_name": "CROSS CHANNEL NETWORK SDN. BHD.",
+      "store_aliases": ["CROSS CHANNEL NETWORK SDN BHD", "CROSS CHANNEL NETWORK"],
+      "date": "29/01/2018",
+      "total_amount": 6.35
+    },
+    {
+      "sample_id": "X51005230657",
+      "filename": "X51005230657.jpg",
+      "store_name": "CROSS CHANNEL NETWORK SDN. BHD.",
+      "store_aliases": ["CROSS CHANNEL NETWORK SDN BHD", "CROSS CHANNEL NETWORK"],
+      "date": "31/12/2017",
+      "total_amount": 7.95
+    },
+    {
+      "sample_id": "X51005230659",
+      "filename": "X51005230659.jpg",
+      "store_name": "SWC ENTERPRISE SDN BHD",
+      "store_aliases": ["SWC ENTERPRISE SDN. BHD.", "SWC ENTERPRISE"],
+      "date": "08/01/2018",
+      "total_amount": 8.00
+    },
+    {
+      "sample_id": "X51005268275",
+      "filename": "X51005268275.jpg",
+      "store_name": "LIGHTROOM GALLERY SDN BHD",
+      "store_aliases": ["LIGHTROOM GALLERY SDN. BHD.", "LIGHTROOM GALLERY"],
+      "date": "20/11/2017",
+      "total_amount": 278.80
+    },
+    {
+      "sample_id": "X51005268408",
+      "filename": "X51005268408.jpg",
+      "store_name": "99 SPEED MART S/B",
+      "store_aliases": ["99 SPEED MART", "99 SPEED MART SDN BHD", "99 SPEEDMART"],
+      "date": "20/11/2017",
+      "total_amount": 169.80
+    },
+    {
+      "sample_id": "X51005288570",
+      "filename": "X51005288570.jpg",
+      "store_name": "SECURE PARKING CORPORATION S/B",
+      "store_aliases": ["SECURE PARKING CORPORATION", "SECURE PARKING"],
+      "date": "23/03/2018",
+      "total_amount": 1.00
+    },
+    {
+      "sample_id": "X51005301666",
+      "filename": "X51005301666.jpg",
+      "store_name": "LIGHTROOM GALLERY SDN BHD",
+      "store_aliases": ["LIGHTROOM GALLERY SDN. BHD.", "LIGHTROOM GALLERY"],
+      "date": "20/11/2017",
+      "total_amount": 278.80
+    },
+    {
+      "sample_id": "X51005337867",
+      "filename": "X51005337867.jpg",
+      "store_name": "OLDTOWN WHITE COFFEE",
+      "store_aliases": ["OLD TOWN KOPITIAM SDN BHD", "OLD TOWN WHITE COFFEE", "OLDTOWN WHITE COFFEE / OLD TOWN KOPITIAM SDN BHD"],
+      "date": "22/03/2018",
+      "total_amount": 30.25
+    },
+    {
+      "sample_id": "X51005337877",
+      "filename": "X51005337877.jpg",
+      "store_name": "UROKO JAPANESE CUISINE SDN BHD",
+      "store_aliases": ["UROKO JAPANESE CUISINE SDN. BHD.", "UROKO JAPANESE CUISINE"],
+      "date": "20/03/2018",
+      "total_amount": 53.00
+    },
+    {
+      "sample_id": "X51005361906",
+      "filename": "X51005361906.jpg",
+      "store_name": "TEO HENG STATIONERY & BOOKS",
+      "store_aliases": ["TEO HENG STATIONERY AND BOOKS"],
+      "date": "27/01/2018",
+      "total_amount": 27.35
+    },
+    {
+      "sample_id": "X51005361908",
+      "filename": "X51005361908.jpg",
+      "store_name": "TEO HENG STATIONERY & BOOKS",
+      "store_aliases": ["TEO HENG STATIONERY AND BOOKS"],
+      "date": "15/03/2018",
+      "total_amount": 127.20
+    },
+    {
+      "sample_id": "X51005361912",
+      "filename": "X51005361912.jpg",
+      "store_name": "TEO HENG STATIONERY & BOOKS",
+      "store_aliases": ["TEO HENG STATIONERY AND BOOKS"],
+      "date": "29/01/2018",
+      "total_amount": 1.05
+    },
+    {
+      "sample_id": "X51005361923",
+      "filename": "X51005361923.jpg",
+      "store_name": "SWC ENTERPRISE SDN BHD",
+      "store_aliases": ["SWC ENTERPRISE SDN. BHD.", "SWC ENTERPRISE"],
+      "date": "02/01/2018",
+      "total_amount": 4.20
+    },
+    {
+      "sample_id": "X51005365187",
+      "filename": "X51005365187.jpg",
+      "store_name": "F&P PHARMACY",
+      "store_aliases": [],
+      "date": "02/03/2018",
+      "total_amount": 31.90
+    },
+    {
+      "sample_id": "X51005433518",
+      "filename": "X51005433518.jpg",
+      "store_name": "UNIHAKKA INTERNATIONAL SDN BHD",
+      "store_aliases": ["BAR WANG RICE@PERMAS JAYA", "BAR WANG RICE"],
+      "date": "07/03/2018",
+      "total_amount": 8.20
+    },
+    {
+      "sample_id": "X51005433543",
+      "filename": "X51005433543.jpg",
+      "store_name": "UNIHAKKA INTERNATIONAL SDN BHD",
+      "store_aliases": ["BAR WANG RICE@PERMAS JAYA", "BAR WANG RICE"],
+      "date": "13/03/2018",
+      "total_amount": 8.20
+    },
+    {
+      "sample_id": "X51005433548",
+      "filename": "X51005433548.jpg",
+      "store_name": "PASAR MINI JIN SENG",
+      "store_aliases": [],
+      "date": "03/03/2018",
+      "total_amount": 33.80
+    },
+    {
+      "sample_id": "X51005433556",
+      "filename": "X51005433556.jpg",
+      "store_name": "YHM AEON TEBRAU CITY",
+      "store_aliases": ["AEON TEBRAU CITY", "YHM"],
+      "date": "11/03/2018",
+      "total_amount": 49.70
+    },
+    {
+      "sample_id": "X51005442322",
+      "filename": "X51005442322.jpg",
+      "store_name": "TONY ROMA'S AEON TEBRAU CITY",
+      "store_aliases": ["TONY ROMA'S", "GRAND COMPANIONS SDN BHD", "TONY ROMAS"],
+      "date": "03/03/2018",
+      "total_amount": 269.40
+    }
+  ]
+}

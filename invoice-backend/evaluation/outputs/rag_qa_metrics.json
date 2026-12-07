@@ -1,0 +1,302 @@
+{
+  "generated_at": "2026-12-04 12:34:40",
+  "mode": "concise",
+  "qa_runs": 3,
+  "alpha": 0.5,
+  "summary": {
+    "total_questions": 16,
+    "avg_exact_match": 0.5833,
+    "avg_f1_score": 0.8596,
+    "avg_latency_sec": 9.046,
+    "by_difficulty": {
+      "easy": {
+        "count": 4,
+        "avg_exact_match": 1.0,
+        "avg_f1_score": 1.0,
+        "avg_latency_sec": 1.851
+      },
+      "medium": {
+        "count": 7,
+        "avg_exact_match": 0.4762,
+        "avg_f1_score": 0.8149,
+        "avg_latency_sec": 17.764
+      },
+      "hard": {
+        "count": 5,
+        "avg_exact_match": 0.4,
+        "avg_f1_score": 0.8099,
+        "avg_latency_sec": 2.598
+      }
+    }
+  },
+  "per_question": [
+    {
+      "question_id": "Q1",
+      "doc_id": "DOC-01",
+      "group_code": "HD-01",
+      "difficulty": "easy",
+      "retrieved_top1_doc": "EVAL_DOC01",
+      "question": "Mã cơ quan thuế (Mã CQT) in trên hóa đơn Phúc Long là gì?",
+      "ground_truth": "M1-26-CERYH-09015102031",
+      "aliases": [
+        "M1-26-CERYH-09015102031"
+      ],
+      "prediction": "M1-26-CERYH-09015102031",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 2.482
+    },
+    {
+      "question_id": "Q2",
+      "doc_id": "DOC-01",
+      "group_code": "HD-01",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC01",
+      "question": "Địa chỉ cửa hàng và khung giờ phục vụ ghi trên hóa đơn Phúc Long là gì?",
+      "ground_truth": "514A Lê Trọng Tấn, TP. Hồ Chí Minh; 07:00 - 23:00",
+      "aliases": [
+        "514A Lê Trọng Tấn TP. Hồ Chí Minh, 07:00 - 23:00",
+        "514A Lê Trọng Tấn, TP. Hồ Chí Minh - 07:00 - 23:00"
+      ],
+      "prediction": "514A Lê Trọng Tấn, TP. Hồ Chí Minh; 07:00 - 23:00",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 3.115
+    },
+    {
+      "question_id": "Q3",
+      "doc_id": "DOC-01",
+      "group_code": "HD-01",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC01",
+      "question": "Mã thu ngân, hình thức mua (#SaleType) và mật khẩu Wifi trên phiếu Phúc Long là gì?",
+      "ground_truth": "2127CHP, Tại chỗ, Luckytea",
+      "aliases": [
+        "2127CHP - Tại chỗ - Luckytea"
+      ],
+      "prediction": "2127CHP, Tại chỗ, Luckytea",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 2.613
+    },
+    {
+      "question_id": "Q4",
+      "doc_id": "DOC-01",
+      "group_code": "HD-01",
+      "difficulty": "hard",
+      "retrieved_top1_doc": "EVAL_DOC01",
+      "question": "Theo lưu ý xuất hóa đơn điện tử trên phiếu Phúc Long, khách hàng phải cập nhật thông tin trong bao lâu và điều kiện xuất hóa đơn là gì?",
+      "ground_truth": "Trong vòng 90 phút kể từ lúc kết thúc mua hàng và chỉ xuất hóa đơn trong ngày",
+      "aliases": [
+        "90 phút kể từ lúc kết thúc mua hàng, chỉ xuất hóa đơn trong ngày"
+      ],
+      "prediction": "Trong vòng 90 phút kể từ lúc kết thúc mua hàng, chỉ xuất hóa đơn trong ngày.",
+      "exact_match": 0.0,
+      "f1_score": 0.9714,
+      "latency_sec": 4.282
+    },
+    {
+      "question_id": "Q5",
+      "doc_id": "DOC-02",
+      "group_code": "HD-02",
+      "difficulty": "easy",
+      "retrieved_top1_doc": "EVAL_DOC02",
+      "question": "Số hóa đơn (Invoice No) của chứng từ OJC Marketing là gì?",
+      "ground_truth": "PEGIV-1030531",
+      "aliases": [
+        "PEGIV1030531"
+      ],
+      "prediction": "PEGIV-1030531",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 1.39
+    },
+    {
+      "question_id": "Q6",
+      "doc_id": "DOC-02",
+      "group_code": "HD-02",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC02",
+      "question": "Tên thu ngân (Cashier) và nhân viên bán hàng (Sales Person) trên hóa đơn OJC Marketing là ai?",
+      "ground_truth": "RHYS TAN, FATIN",
+      "aliases": [
+        "RHYS TAN và FATIN",
+        "RHYS TAN; FATIN"
+      ],
+      "prediction": "Thu ngân: RHYS TAN, Nhân viên bán hàng: FATIN",
+      "exact_match": 0.0,
+      "f1_score": 0.5,
+      "latency_sec": 1.42
+    },
+    {
+      "question_id": "Q7",
+      "doc_id": "DOC-02",
+      "group_code": "HD-02",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC02",
+      "question": "Phương thức thanh toán, 4 số cuối thẻ và mã chuẩn chi (Approval Code) trên hóa đơn OJC Marketing là gì?",
+      "ground_truth": "VISA CARD, 4318, 123",
+      "aliases": [
+        "VISA CARD - 4318 - 123",
+        "VISA CARD, xxxxxxxxxxxx4318, 123"
+      ],
+      "prediction": "VISA CARD, 4318, 123",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 1.816
+    },
+    {
+      "question_id": "Q8",
+      "doc_id": "DOC-02",
+      "group_code": "HD-02",
+      "difficulty": "hard",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Mã hàng, tên sản phẩm đầy đủ và chính sách đổi trả hàng ở cuối hóa đơn OJC Marketing là gì?",
+      "ground_truth": "000000111, KINGS SAFETY SHOES KWD 805, Goods Sold Are Not Returnable & Refundable",
+      "aliases": [
+        "000000111 - KINGS SAFETY SHOES KWD 805 - Goods Sold Are Not Returnable & Refundable"
+      ],
+      "prediction": "Không có thông tin.",
+      "exact_match": 0.0,
+      "f1_score": 0.1481,
+      "latency_sec": 2.399
+    },
+    {
+      "question_id": "Q9",
+      "doc_id": "DOC-03",
+      "group_code": "BM-03",
+      "difficulty": "easy",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Số hợp đồng và diện tích sử dụng căn nhà cho thuê trong hợp đồng thuê nhà là gì?",
+      "ground_truth": "271/HĐTN/2026, 182 mét vuông",
+      "aliases": [
+        "271/HĐTN/2026 - 182 mét vuông",
+        "271/HĐTN/2026, 182m2",
+        "271/HĐTN/2026; 182 mét vuông"
+      ],
+      "prediction": "271/HĐTN/2026, 182 mét vuông",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 1.753
+    },
+    {
+      "question_id": "Q10",
+      "doc_id": "DOC-03",
+      "group_code": "BM-03",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Thời hạn thuê bắt đầu từ ngày nào đến ngày nào và thanh toán vào ngày mấy hàng tháng qua ngân hàng nào?",
+      "ground_truth": "10/10/2026 đến 02/09/2028, ngày mùng 1 hàng tháng qua ngân hàng Vietcombank",
+      "aliases": [
+        "Từ ngày 10/10/2026 đến ngày 02/09/2028, ngày mùng 1 hàng tháng, Vietcombank"
+      ],
+      "prediction": "Từ ngày 10/10/2026 đến ngày 02/09/2028, ngày mùng 1 hàng tháng, ngân hàng Vietcombank",
+      "exact_match": 0.0,
+      "f1_score": 0.9231,
+      "latency_sec": 1.833
+    },
+    {
+      "question_id": "Q11",
+      "doc_id": "DOC-03",
+      "group_code": "BM-03",
+      "difficulty": "hard",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Dựa trên giá thuê mỗi tháng ở Điều 2 và quy định đặt cọc 3 tháng tiền thuê ở Điều 3, tổng số tiền đặt cọc cụ thể Bên B phải đóng là bao nhiêu?",
+      "ground_truth": "85.392.000 đồng",
+      "aliases": [
+        "85.392.000",
+        "85,392,000",
+        "85392000",
+        "85.392.000đ",
+        "85,392,000 đồng"
+      ],
+      "prediction": "85.392.000 đồng",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 2.363
+    },
+    {
+      "question_id": "Q12",
+      "doc_id": "DOC-03",
+      "group_code": "BM-03",
+      "difficulty": "hard",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Theo Điều 4 hợp đồng thuê nhà, trách nhiệm của Bên A và nghĩa vụ của Bên B được quy định như thế nào?",
+      "ground_truth": "Bên A bàn giao nhà đúng tình trạng đã cam kết và sửa chữa các hỏng hóc kết cấu lớn; Bên B sử dụng đúng mục đích, thanh toán tiền thuê đúng hạn và bảo quản tài sản trong nhà",
+      "aliases": [],
+      "prediction": "Bên A có trách nhiệm bàn giao nhà đúng tình trạng đã cam kết và sửa chữa các hỏng hóc kết cấu lớn; Bên B có trách nhiệm sử dụng đúng mục đích, thanh toán tiền thuê đúng hạn và bảo quản tài sản trong nhà.",
+      "exact_match": 0.0,
+      "f1_score": 0.9302,
+      "latency_sec": 2.243
+    },
+    {
+      "question_id": "Q13",
+      "doc_id": "DOC-04",
+      "group_code": "BM-04",
+      "difficulty": "easy",
+      "retrieved_top1_doc": "EVAL_DOC04",
+      "question": "Tên thương hiệu (BRAND) và nhà sản xuất (MANUFACTURER) trong báo cáo Competitive Product Introduction là gì?",
+      "ground_truth": "Kool Waterfall, B&W",
+      "aliases": [
+        "Kool Waterfall - B&W",
+        "Kool Waterfall; B&W"
+      ],
+      "prediction": "Kool Waterfall, B&W",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 1.777
+    },
+    {
+      "question_id": "Q14",
+      "doc_id": "DOC-04",
+      "group_code": "BM-04",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Khu vực thị trường thử nghiệm (TEST MARKET GEOGRAPHY) gồm các phân vùng nào và bang nào được ghi chú viết tay?",
+      "ground_truth": "Divisions 621 and 627 (Wisconsin)",
+      "aliases": [
+        "Divisions 621 and 627, Wisconsin",
+        "Divisions 621 and 627 - Wisconsin"
+      ],
+      "prediction": "Divisions 621 và 627, bang Wisconsin",
+      "exact_match": 0.3333,
+      "f1_score": 0.8182,
+      "latency_sec": 42.062
+    },
+    {
+      "question_id": "Q15",
+      "doc_id": "DOC-04",
+      "group_code": "BM-04",
+      "difficulty": "medium",
+      "retrieved_top1_doc": "EVAL_DOC03",
+      "question": "Tại mục INDEPENDENTS, các gói hàng cũ đang được khuyến mãi giảm giá ở mức bao nhiêu trên mỗi gói và mỗi thùng (carton)?",
+      "ground_truth": "40¢ off/$4.00 off cartons",
+      "aliases": [
+        "40¢ off / $4.00 off cartons",
+        "40 cents off / $4.00 off cartons",
+        "40¢, $4.00"
+      ],
+      "prediction": "40¢ mỗi gói, $4.00 mỗi thùng (carton)",
+      "exact_match": 0.0,
+      "f1_score": 0.4629,
+      "latency_sec": 71.487
+    },
+    {
+      "question_id": "Q16",
+      "doc_id": "DOC-04",
+      "group_code": "BM-04",
+      "difficulty": "hard",
+      "retrieved_top1_doc": "EVAL_DOC04",
+      "question": "Theo mục ADVERTISING, những vật phẩm P.O.S. nào mang thiết kế mới và bảng quảng cáo (billboards) xuất hiện ở bang nào?",
+      "ground_truth": "door signage, hour signs, poster mats, clocks; Illinois",
+      "aliases": [
+        "door signage, hour signs, poster mats, and clocks; Illinois",
+        "door signage, hour signs, poster mats, clocks, Illinois"
+      ],
+      "prediction": "door signage, hour signs, poster mats, clocks; Illinois.",
+      "exact_match": 1.0,
+      "f1_score": 1.0,
+      "latency_sec": 1.704
+    }
+  ]
+}

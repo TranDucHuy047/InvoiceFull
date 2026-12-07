@@ -2,6 +2,21 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { uploadInvoice, updateInvoice, deleteInvoice } from '../services/api';
 import {
+  CURRENCY_LIST,
+  syncLiveExchangeRates,
+  normalizeCurrency,
+  detectClientCurrency,
+  getCurrencyMeta,
+  getDefaultExchangeRate,
+  isForeignCurrency,
+  roundByCurrency,
+  convertToVnd,
+  getCrossExchangeRate,
+  convertBetweenCurrencies,
+  formatMoney,
+  formatVND,
+} from '../utils/currency';
+import {
   UploadCloud,
   Image as ImageIcon,
   FileText,
@@ -26,7 +41,7 @@ import {
   X,
 } from 'lucide-react';
 
-const SCAN_DRAFT_STORAGE_KEY = 'invoice_ai_scan_draft_v2';
+const SCAN_DRAFT_STORAGE_KEY = 'invoice_ai_scan_draft_v3';
 const MULTI_INVOICE_MARKER = 'Chỉ được quét 1 hóa đơn';
 const DEFAULT_CROP_RECT = { top: 4, bottom: 4, left: 4, right: 4 };
 const MIN_CROP_SPAN = 10; // % tối thiểu của vùng cắt
@@ -81,20 +96,22 @@ function autoResizeTextarea(el) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-function inferVatFromRawText(rawText, totalAmount, itemsSum, storeName = '') {
-  const total = Math.round(Number(totalAmount) || 0);
+function inferVatFromRawText(rawText, totalAmount, itemsSum, storeName = '', currency = 'VND') {
+  const total = roundByCurrency(totalAmount, currency);
   if (total <= 0) return 0;
   const lower = String(rawText || '').toLowerCase();
   const storeLower = String(storeName || '').toLowerCase();
   const hasVatKeyword =
     lower.includes('vat') ||
     lower.includes('gtgt') ||
+    lower.includes('gst') ||
+    lower.includes('sst') ||
     lower.includes('thuế') ||
     lower.includes('thue') ||
     storeLower.includes('aeon');
   if (!hasVatKeyword) return 0;
 
-  const rateMatches = [...lower.matchAll(/(?:vat|gtgt|thuế|thue)?\s*(5|8|10)\s*%/gi)];
+  const rateMatches = [...lower.matchAll(/(?:vat|gtgt|gst|sst|thuế|thue)?\s*(5|6|7|8|10)\s*%/gi)];
   let dominantRate = 0;
   if (rateMatches.length > 0) {
     const freq = {};
@@ -114,7 +131,7 @@ function inferVatFromRawText(rawText, totalAmount, itemsSum, storeName = '') {
   }
   if (!dominantRate) return 0;
 
-  return Math.round((total * dominantRate) / (100 + dominantRate));
+  return roundByCurrency((total * dominantRate) / (100 + dominantRate), currency);
 }
 
 // Bộ nhớ đệm cấp module (giữ sống tiến trình quét kể cả khi user chuyển sang tab khác)
@@ -150,17 +167,19 @@ try {
         const savedItemsSum = Array.isArray(scanRuntimeStore.formData.items)
           ? scanRuntimeStore.formData.items.reduce((s, it) => s + (Number(it.total_price) || 0), 0)
           : 0;
+        const savedCurr = normalizeCurrency(scanRuntimeStore.formData.currency || detectClientCurrency(scanRuntimeStore.extractedInvoice));
         const inferredTax = inferVatFromRawText(
           scanRuntimeStore.extractedInvoice?.raw_text,
           scanRuntimeStore.formData.total_amount,
           savedItemsSum,
-          scanRuntimeStore.formData.store_name || scanRuntimeStore.extractedInvoice?.store_name
+          scanRuntimeStore.formData.store_name || scanRuntimeStore.extractedInvoice?.store_name,
+          savedCurr
         );
         if (inferredTax > 0) {
           scanRuntimeStore.formData.tax_amount = inferredTax;
-          scanRuntimeStore.formData.subtotal = Math.max(
-            0,
-            Math.round(Number(scanRuntimeStore.formData.total_amount) - inferredTax)
+          scanRuntimeStore.formData.subtotal = roundByCurrency(
+            Math.max(0, Number(scanRuntimeStore.formData.total_amount) - inferredTax),
+            savedCurr
           );
         }
       }
@@ -202,32 +221,46 @@ function notifyRuntimeListeners() {
 function buildFormDataFromInvoice(data) {
   const invoiceType = data?.invoice_type || 'Other';
   const isDocForm = invoiceType === 'Document/Form';
+  const currency = isDocForm ? 'VND' : detectClientCurrency(data);
+  const targetCurrency = isDocForm ? 'VND' : normalizeCurrency(data?.target_currency || 'VND');
+  const rawRate = Number(data?.exchange_rate);
+  const exchangeRate =
+    currency === targetCurrency
+      ? 1
+      : targetCurrency === 'VND' && rawRate > 1
+      ? rawRate
+      : getCrossExchangeRate(currency, targetCurrency);
+
   const mappedItems = Array.isArray(data?.items)
     ? data.items.map((it) => {
         const itemName = it.item_name || it.name || '';
         const parts = splitFieldText(itemName);
+        const qtyRaw = it.quantity !== undefined && it.quantity !== null ? Number(it.quantity) : 1;
         return {
           name: itemName,
           item_name: itemName,
           field_key: parts.key,
           field_value: parts.val,
           unit: it.unit || '',
-          quantity: Number(it.quantity) || 1,
-          unit_price: Math.round(Number(it.unit_price) || 0),
-          total_price: Math.round(Number(it.total_price) || 0),
+          quantity: Number.isNaN(qtyRaw) || qtyRaw < 0 ? 1 : qtyRaw,
+          unit_price: roundByCurrency(it.unit_price, currency),
+          total_price: roundByCurrency(it.total_price, currency),
         };
       })
     : [];
 
-  const totalAmount = isDocForm ? 0 : Math.round(Number(data?.total_amount) || 0);
-  const itemsSum = mappedItems.reduce((acc, it) => acc + (Number(it.total_price) || 0), 0);
-  let taxAmount = isDocForm ? 0 : Math.round(Number(data?.tax_amount) || 0);
+  const totalAmount = isDocForm ? 0 : roundByCurrency(data?.total_amount, currency);
+  const itemsSum = roundByCurrency(
+    mappedItems.reduce((acc, it) => acc + (Number(it.total_price) || 0), 0),
+    currency
+  );
+  let taxAmount = isDocForm ? 0 : roundByCurrency(data?.tax_amount, currency);
   if (!isDocForm && taxAmount <= 0 && totalAmount > 0) {
-    taxAmount = inferVatFromRawText(data?.raw_text, totalAmount, itemsSum, data?.store_name);
+    taxAmount = inferVatFromRawText(data?.raw_text, totalAmount, itemsSum, data?.store_name, currency);
   }
-  let subtotal = isDocForm ? 0 : Math.round(Number(data?.subtotal) || 0);
+  let subtotal = isDocForm ? 0 : roundByCurrency(data?.subtotal, currency);
   if (!isDocForm && taxAmount > 0 && totalAmount > taxAmount && (subtotal <= 0 || subtotal === totalAmount)) {
-    subtotal = Math.max(0, totalAmount - taxAmount);
+    subtotal = roundByCurrency(Math.max(0, totalAmount - taxAmount), currency);
   }
 
   return {
@@ -235,6 +268,9 @@ function buildFormDataFromInvoice(data) {
     store_address: data?.store_address || '',
     date: data?.date || '',
     invoice_type: invoiceType,
+    currency,
+    target_currency: targetCurrency,
+    exchange_rate: exchangeRate,
     subtotal,
     tax_amount: taxAmount,
     total_amount: totalAmount,
@@ -262,6 +298,9 @@ export default function Scan() {
       store_address: '',
       date: '',
       invoice_type: 'Other',
+      currency: 'VND',
+      target_currency: 'VND',
+      exchange_rate: 1,
       subtotal: 0,
       tax_amount: 0,
       total_amount: 0,
@@ -300,8 +339,9 @@ export default function Scan() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Đồng bộ với scanRuntimeStore khi user chuyển qua tab khác rồi quay lại
+  // Đồng bộ tỷ giá trực tuyến + scanRuntimeStore khi user chuyển qua tab khác rồi quay lại
   useEffect(() => {
+    syncLiveExchangeRates();
     const handleSync = (snap) => {
       setLoading(snap.loading);
       setFileMeta(snap.fileMeta);
@@ -608,9 +648,15 @@ export default function Scan() {
     }
   };
 
-  // Kiểm tra xem có dòng mặt hàng / trường thông tin nào vừa thêm nhưng chưa điền thông tin hay không
+  // Kiểm tra xem có dòng mặt hàng / trường thông tin nào còn thiếu tên hoặc toàn bộ hóa đơn đều 0đ
   const validateIncompleteItems = () => {
     const isDocForm = formData.invoice_type === 'Document/Form';
+    const hasPaidItemOrTotal =
+      (Number(formData.total_amount) || 0) > 0 ||
+      formData.items.some(
+        (it) => (Number(it.unit_price) || 0) > 0 || (Number(it.total_price) || 0) > 0
+      );
+
     for (let i = 0; i < formData.items.length; i++) {
       const it = formData.items[i];
       const parts = getFieldParts(it);
@@ -631,14 +677,22 @@ export default function Scan() {
           showToast(msg, 'error');
           return false;
         }
-        if (uPrice <= 0 && tPrice <= 0) {
-          const msg = `Mặt hàng "${nameStr}" (dòng ${i + 1}) chưa có Đơn giá / Thành tiền. Vui lòng nhập giá tiền!`;
+        if (uPrice < 0 || tPrice < 0) {
+          const msg = `Mặt hàng "${nameStr}" (dòng ${i + 1}) có giá tiền không hợp lệ (< 0).`;
           setError(msg);
           showToast(msg, 'error');
           return false;
         }
       }
     }
+
+    if (!isDocForm && formData.items.length > 0 && !hasPaidItemOrTotal) {
+      const msg = 'Hóa đơn mua hàng chưa có giá tiền nào (> 0đ). Vui lòng nhập giá tiền hoặc chọn phân loại Tài liệu / Biểu mẫu!';
+      setError(msg);
+      showToast(msg, 'error');
+      return false;
+    }
+
     setError('');
     return true;
   };
@@ -650,9 +704,30 @@ export default function Scan() {
         return {
           ...prev,
           invoice_type: value,
+          currency: 'VND',
+          target_currency: 'VND',
+          exchange_rate: 1,
           subtotal: 0,
           tax_amount: 0,
           total_amount: 0,
+        };
+      }
+      if (field === 'currency') {
+        const nextCurr = normalizeCurrency(value);
+        const targetCurr = normalizeCurrency(prev.target_currency || 'VND');
+        return {
+          ...prev,
+          currency: nextCurr,
+          exchange_rate: nextCurr === targetCurr ? 1 : getCrossExchangeRate(nextCurr, targetCurr),
+        };
+      }
+      if (field === 'target_currency') {
+        const srcCurr = normalizeCurrency(prev.currency || 'VND');
+        const nextTarget = normalizeCurrency(value);
+        return {
+          ...prev,
+          target_currency: nextTarget,
+          exchange_rate: srcCurr === nextTarget ? 1 : getCrossExchangeRate(srcCurr, nextTarget),
         };
       }
       return {
@@ -693,8 +768,8 @@ export default function Scan() {
       if (field === 'quantity' || field === 'unit_price') {
         const q = Number(field === 'quantity' ? value : current.quantity) || 0;
         const p = Number(field === 'unit_price' ? value : current.unit_price) || 0;
-        if (q > 0 && p >= 0) {
-          current.total_price = Math.round(q * p);
+        if (q >= 0 && p >= 0) {
+          current.total_price = roundByCurrency(q * p, prev.currency || 'VND');
         }
       }
 
@@ -776,25 +851,29 @@ export default function Scan() {
     );
   };
 
-  // Tính lại tổng tiền chính xác từ các dòng mặt hàng (tự động xử lý cả HĐ đã gồm VAT và chưa gồm VAT)
+  // Tính lại tổng tiền chính xác từ các dòng mặt hàng (hỗ trợ cả VNĐ, ngoại tệ thập phân, VAT cộng thêm hoặc đã gồm VAT)
   const handleRecalculateTotal = () => {
     if (!validateIncompleteItems()) return;
+    const curr = normalizeCurrency(formData.currency);
 
     const syncedItems = formData.items.map((it) => {
-      const q = Number(it.quantity) || 1;
+      const q = it.quantity !== undefined && it.quantity !== null ? Number(it.quantity) : 1;
       const p = Number(it.unit_price) || 0;
-      const rowTotal = q > 0 && p > 0 ? Math.round(q * p) : Math.round(Number(it.total_price) || 0);
-      const rowUnit = p > 0 ? Math.round(p) : q > 0 ? Math.round(rowTotal / q) : 0;
+      const rowTotal = q > 0 && p > 0 ? roundByCurrency(q * p, curr) : roundByCurrency(it.total_price, curr);
+      const rowUnit = p > 0 ? roundByCurrency(p, curr) : q > 0 ? roundByCurrency(rowTotal / q, curr) : 0;
       return {
         ...it,
-        quantity: q,
+        quantity: q < 0 ? 1 : q,
         unit_price: rowUnit,
         total_price: rowTotal,
       };
     });
 
-    const itemsSum = syncedItems.reduce((acc, it) => acc + (Number(it.total_price) || 0), 0);
-    const currentTax = Math.round(Number(formData.tax_amount) || 0);
+    const itemsSum = roundByCurrency(
+      syncedItems.reduce((acc, it) => acc + (Number(it.total_price) || 0), 0),
+      curr
+    );
+    const currentTax = roundByCurrency(formData.tax_amount, curr);
 
     // Kiểm tra xem hóa đơn gốc có phải loại giá mặt hàng đã bao gồm VAT hay không
     const origItemsSum = Array.isArray(extractedInvoice?.items)
@@ -802,23 +881,22 @@ export default function Scan() {
       : 0;
     const origTotal = Number(extractedInvoice?.total_amount) || 0;
     const origTax = Number(extractedInvoice?.tax_amount) || 0;
+    const inclusiveTol = isForeignCurrency(curr) ? Math.max(0.05, origTax * 0.1) : Math.max(10, origTax * 0.1);
 
     const isVatInclusive =
       origItemsSum > 0 &&
       origTax > 0 &&
-      Math.abs(origItemsSum - origTotal) <= Math.max(10, origTax * 0.1);
+      Math.abs(origItemsSum - origTotal) <= inclusiveTol;
 
     let nextSubtotal = itemsSum;
     let nextTotal = itemsSum;
 
     if (isVatInclusive) {
-      // Giá từng mặt hàng trên hóa đơn siêu thị đã bao gồm thuế GTGT
-      nextTotal = Math.round(itemsSum);
-      nextSubtotal = Math.max(0, Math.round(itemsSum - currentTax));
+      nextTotal = roundByCurrency(itemsSum, curr);
+      nextSubtotal = roundByCurrency(Math.max(0, itemsSum - currentTax), curr);
     } else {
-      // Thuế GTGT cộng thêm vào tạm tính
-      nextSubtotal = Math.round(itemsSum);
-      nextTotal = Math.round(itemsSum + currentTax);
+      nextSubtotal = roundByCurrency(itemsSum, curr);
+      nextTotal = roundByCurrency(itemsSum + currentTax, curr);
     }
 
     setFormData((prev) => ({
@@ -829,8 +907,13 @@ export default function Scan() {
       total_amount: nextTotal,
     }));
 
+    const targetCurr = normalizeCurrency(formData.target_currency || 'VND');
+    const convertedNote =
+      curr !== targetCurr
+        ? ` (≈ ${formatMoney(convertBetweenCurrencies(nextTotal, curr, targetCurr, formData.exchange_rate), targetCurr)})`
+        : '';
     showToast(
-      `Đã tính lại chuẩn xác: Tổng thanh toán ${nextTotal.toLocaleString('vi-VN')} đ!`
+      `Đã tính lại chuẩn xác: Tổng thanh toán ${formatMoney(nextTotal, curr)}${convertedNote}!`
     );
   };
 
@@ -910,9 +993,24 @@ export default function Scan() {
     setError('');
 
     try {
-      const cleanTotal = Math.round(Number(formData.total_amount) || 0);
-      const cleanTax = Math.round(Number(formData.tax_amount) || 0);
-      const cleanSubtotal = Math.max(0, Math.round(cleanTotal - cleanTax));
+      const isDocForm = formData.invoice_type === 'Document/Form';
+      const curr = isDocForm ? 'VND' : normalizeCurrency(formData.currency);
+      const targetCurr = normalizeCurrency(formData.target_currency || 'VND');
+      const rawRateNum = Number(formData.exchange_rate);
+      let vndRate = 1;
+      if (!isDocForm && curr !== 'VND') {
+        if (targetCurr === 'VND') {
+          vndRate = rawRateNum > 0 ? rawRateNum : getDefaultExchangeRate(curr);
+        } else if (targetCurr !== curr && rawRateNum > 0) {
+          vndRate = Math.round(rawRateNum * getDefaultExchangeRate(targetCurr) * 100) / 100;
+        } else {
+          vndRate = getDefaultExchangeRate(curr);
+        }
+      }
+      const cleanTotal = isDocForm ? 0 : roundByCurrency(formData.total_amount, curr);
+      const cleanTax = isDocForm ? 0 : roundByCurrency(formData.tax_amount, curr);
+      const cleanSubtotal = isDocForm ? 0 : roundByCurrency(Math.max(0, cleanTotal - cleanTax), curr);
+      const cleanVnd = isDocForm ? 0 : convertToVnd(cleanTotal, curr, vndRate);
 
       const payload = {
         invoice_id: extractedInvoice.invoice_id,
@@ -920,6 +1018,9 @@ export default function Scan() {
         store_address: formData.store_address.trim(),
         date: formData.date.trim(),
         invoice_type: formData.invoice_type,
+        currency: curr,
+        exchange_rate: vndRate,
+        total_amount_vnd: cleanVnd,
         subtotal: cleanSubtotal,
         tax_amount: cleanTax,
         total_amount: cleanTotal,
@@ -934,17 +1035,17 @@ export default function Scan() {
           })
           .map((it) => {
             const parts = getFieldParts(it);
-            const cleanName =
-              formData.invoice_type === 'Document/Form'
-                ? composeFieldText(parts.key, parts.val)
-                : (it.name || it.item_name || '').trim();
+            const cleanName = isDocForm
+              ? composeFieldText(parts.key, parts.val)
+              : (it.name || it.item_name || '').trim();
+            const qtyNum = Number(it.quantity);
             return {
               name: cleanName,
               item_name: cleanName,
               unit: (it.unit || '').trim(),
-              quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
-              unit_price: Math.round(Number(it.unit_price) || 0),
-              total_price: Math.round(Number(it.total_price) || 0),
+              quantity: Number.isNaN(qtyNum) || qtyNum < 0 ? 1 : qtyNum,
+              unit_price: isDocForm ? 0 : roundByCurrency(it.unit_price, curr),
+              total_price: isDocForm ? 0 : roundByCurrency(it.total_price, curr),
             };
           }),
         raw_text: extractedInvoice.raw_text || '',
@@ -1015,26 +1116,44 @@ export default function Scan() {
 
       for (const bill of updatedBills) {
         const bForm = buildFormDataFromInvoice(bill);
+        const bCurr = bForm.invoice_type === 'Document/Form' ? 'VND' : normalizeCurrency(bForm.currency);
+        const bTargetCurr = normalizeCurrency(bForm.target_currency || 'VND');
+        const bRawRate = Number(bForm.exchange_rate);
+        let bRate = 1;
+        if (bForm.invoice_type !== 'Document/Form' && bCurr !== 'VND') {
+          if (bTargetCurr === 'VND') {
+            bRate = bRawRate > 0 ? bRawRate : getDefaultExchangeRate(bCurr);
+          } else if (bTargetCurr !== bCurr && bRawRate > 0) {
+            bRate = Math.round(bRawRate * getDefaultExchangeRate(bTargetCurr) * 100) / 100;
+          } else {
+            bRate = getDefaultExchangeRate(bCurr);
+          }
+        }
+        const bTotal = roundByCurrency(bForm.total_amount, bCurr);
         const payload = {
           invoice_id: bill.invoice_id,
           store_name: (bForm.store_name || '').trim() || 'Cửa hàng chưa xác định',
           store_address: (bForm.store_address || '').trim(),
           date: (bForm.date || '').trim(),
           invoice_type: bForm.invoice_type || 'Other',
-          subtotal: Math.round(Number(bForm.subtotal) || 0),
-          tax_amount: Math.round(Number(bForm.tax_amount) || 0),
-          total_amount: Math.round(Number(bForm.total_amount) || 0),
+          currency: bCurr,
+          exchange_rate: bRate,
+          total_amount_vnd: bForm.invoice_type === 'Document/Form' ? 0 : convertToVnd(bTotal, bCurr, bRate),
+          subtotal: roundByCurrency(bForm.subtotal, bCurr),
+          tax_amount: roundByCurrency(bForm.tax_amount, bCurr),
+          total_amount: bTotal,
           items: (bForm.items || [])
             .filter((it) => (it.name || it.item_name || '').trim() !== '')
             .map((it) => {
               const cleanName = (it.name || it.item_name || '').trim();
+              const qtyNum = Number(it.quantity);
               return {
                 name: cleanName,
                 item_name: cleanName,
                 unit: (it.unit || '').trim(),
-                quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
-                unit_price: Math.round(Number(it.unit_price) || 0),
-                total_price: Math.round(Number(it.total_price) || 0),
+                quantity: Number.isNaN(qtyNum) || qtyNum < 0 ? 1 : qtyNum,
+                unit_price: roundByCurrency(it.unit_price, bCurr),
+                total_price: roundByCurrency(it.total_price, bCurr),
               };
             }),
           raw_text: bill.raw_text || '',
@@ -1098,9 +1217,19 @@ export default function Scan() {
     }
   };
 
-  const formatVND = (num) => {
-    return Math.round(Number(num) || 0).toLocaleString('vi-VN') + ' đ';
-  };
+  const activeCurrency = normalizeCurrency(formData.currency || 'VND');
+  const targetCurrency = normalizeCurrency(formData.target_currency || 'VND');
+  const currencyMeta = getCurrencyMeta(activeCurrency);
+  const targetCurrencyMeta = getCurrencyMeta(targetCurrency);
+  const conversionActive = formData.invoice_type !== 'Document/Form' && activeCurrency !== targetCurrency;
+  const activeExchangeRate = conversionActive
+    ? Number(formData.exchange_rate) > 0
+      ? Number(formData.exchange_rate)
+      : getCrossExchangeRate(activeCurrency, targetCurrency)
+    : 1;
+  const totalConverted = convertBetweenCurrencies(formData.total_amount, activeCurrency, targetCurrency, activeExchangeRate);
+  const taxConverted = convertBetweenCurrencies(formData.tax_amount, activeCurrency, targetCurrency, activeExchangeRate);
+  const subtotalConverted = roundByCurrency(Math.max(0, totalConverted - taxConverted), targetCurrency);
 
   return (
     <div className="scan-page scan-page-wide">
@@ -1692,7 +1821,7 @@ export default function Scan() {
                     className={`chip ${idx === activeBillIdx ? 'active' : ''}`}
                     onClick={() => handleSwitchActiveBill(idx)}
                   >
-                    HĐ #{idx + 1}: {b.store_name || 'Cửa hàng'} ({formatVND(b.total_amount)})
+                    HĐ #{idx + 1}: {b.store_name || 'Cửa hàng'} ({formatMoney(b.total_amount, b.currency || 'VND')})
                   </button>
                 ))}
               </div>
@@ -1854,7 +1983,7 @@ export default function Scan() {
 
                   {formData.invoice_type !== 'Document/Form' && (
                     <div className="form-group">
-                      <label>Tiền thuế VAT (đ) — Tự động tính từ Backend</label>
+                      <label>Tiền thuế VAT</label>
                       <input
                         type="number"
                         className="form-input"
@@ -1863,6 +1992,80 @@ export default function Scan() {
                         min="0"
                         step="any"
                       />
+                    </div>
+                  )}
+
+                  {formData.invoice_type !== 'Document/Form' && (
+                    <div className="form-group">
+                      <label>Đơn vị tiền tệ (Quốc gia)</label>
+                      <select
+                        className="form-input"
+                        value={activeCurrency}
+                        onChange={(e) => handleFieldChange('currency', e.target.value)}
+                      >
+                        {CURRENCY_LIST.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code} ({c.symbol}) — {c.name} ({c.country})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {formData.invoice_type !== 'Document/Form' && (
+                    <div className="form-group">
+                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <span>
+                          {conversionActive
+                            ? `Quy đổi sang ${targetCurrency === 'VND' ? 'VNĐ' : targetCurrency} (1 ${activeCurrency} = ${activeExchangeRate.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} ${targetCurrencyMeta.symbol})`
+                            : 'Đơn vị muốn quy đổi & Tỷ giá'}
+                        </span>
+                        {conversionActive && (
+                          <button
+                            type="button"
+                            onClick={() => handleFieldChange('exchange_rate', getCrossExchangeRate(activeCurrency, targetCurrency))}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--primary)',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              padding: 0,
+                              width: 'auto',
+                              flexShrink: 0,
+                            }}
+                          >
+                            Lấy tỷ giá chuẩn
+                          </button>
+                        )}
+                      </label>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <select
+                          className="form-input"
+                          style={{ flex: 1.15, minWidth: 0 }}
+                          value={targetCurrency}
+                          onChange={(e) => handleFieldChange('target_currency', e.target.value)}
+                          title="Chọn đơn vị tiền tệ muốn quy đổi (Mặc định: VNĐ)"
+                        >
+                          {CURRENCY_LIST.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.code} ({c.symbol}) — {c.country}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          className="form-input"
+                          style={{ flex: 0.85, minWidth: 0 }}
+                          value={activeExchangeRate}
+                          onChange={(e) => handleFieldChange('exchange_rate', e.target.value)}
+                          disabled={!conversionActive}
+                          min="0"
+                          step="any"
+                          title={`Tỷ giá: 1 ${activeCurrency} sang ${targetCurrency}`}
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2004,8 +2207,8 @@ export default function Scan() {
                           <th style={{ width: '34%' }}>Tên mặt hàng *</th>
                           <th style={{ width: '13%', textAlign: 'center' }}>Đơn vị</th>
                           <th style={{ width: '11%', textAlign: 'center' }}>SL</th>
-                          <th style={{ width: '18%', textAlign: 'right' }}>Đơn giá (đ)</th>
-                          <th style={{ width: '18%', textAlign: 'right' }}>Thành tiền (đ)</th>
+                          <th style={{ width: '18%', textAlign: 'right' }}>Đơn giá ({currencyMeta.symbol})</th>
+                          <th style={{ width: '18%', textAlign: 'right' }}>Thành tiền ({currencyMeta.symbol})</th>
                           <th style={{ width: '6%' }}></th>
                         </tr>
                       </thead>
@@ -2038,7 +2241,7 @@ export default function Scan() {
                                 style={{ textAlign: 'center' }}
                                 value={item.quantity}
                                 onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                                min="1"
+                                min="0"
                                 step="any"
                               />
                             </td>
@@ -2087,8 +2290,12 @@ export default function Scan() {
                 <div className="scan-review-card scan-total-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
                     <div>
-                      <div className="scan-total-label">Tổng thanh toán cuối cùng (VNĐ) *</div>
-                      <div className="scan-total-display">{formatVND(formData.total_amount)}</div>
+                      <div className="scan-total-label">
+                        Tổng thanh toán cuối cùng ({activeCurrency}) *
+                      </div>
+                      <div className="scan-total-display">
+                        {formatMoney(formData.total_amount, activeCurrency)}
+                      </div>
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -2112,6 +2319,52 @@ export default function Scan() {
                       />
                     </div>
                   </div>
+
+                  {conversionActive && (
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        paddingTop: '14px',
+                        borderTop: '1px dashed var(--border)',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                        gap: '12px',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          Tỷ giá quy đổi ({currencyMeta.code} → {targetCurrencyMeta.code})
+                        </div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+                          1 {activeCurrency} = {activeExchangeRate.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} {targetCurrencyMeta.symbol}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          Tiền hàng trước thuế (quy đổi)
+                        </div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+                          ≈ {formatMoney(subtotalConverted, targetCurrency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          Tiền thuế VAT (quy đổi)
+                        </div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+                          ≈ {formatMoney(taxConverted, targetCurrency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          Tổng quy đổi sang {targetCurrency === 'VND' ? 'VNĐ' : `${targetCurrencyMeta.country} (${targetCurrency})`}
+                        </div>
+                        <div style={{ fontSize: '16px', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+                          ≈ {formatMoney(totalConverted, targetCurrency)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2198,8 +2451,13 @@ export default function Scan() {
                         Ngày: {bill.date || 'Chưa rõ'} • {(bill.items || []).length} mặt hàng
                       </div>
                     </div>
-                    <div style={{ fontWeight: 800, color: 'var(--primary)', fontSize: '14.5px' }}>
-                      {formatVND(bill.total_amount)}
+                    <div style={{ fontWeight: 800, color: 'var(--primary)', fontSize: '14.5px', textAlign: 'right' }}>
+                      <div>{formatMoney(bill.total_amount, bill.currency || detectClientCurrency(bill))}</div>
+                      {isForeignCurrency(bill.currency || detectClientCurrency(bill)) && (
+                        <div style={{ fontSize: '11.5px', color: '#10b981', fontWeight: 600 }}>
+                          ≈ {formatVND(bill.total_amount_vnd || convertToVnd(bill.total_amount, bill.currency || detectClientCurrency(bill), bill.exchange_rate))}
+                        </div>
+                      )}
                     </div>
                   </label>
                 );

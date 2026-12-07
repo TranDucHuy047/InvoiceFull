@@ -1,14 +1,21 @@
 import re
+from currency_service import (
+    detect_invoice_currency,
+    round_by_currency,
+    get_rate_to_vnd,
+    convert_to_vnd,
+    normalize_currency_code,
+)
 
 
 # ==========================================
 # TIỆN ÍCH HẬU XỬ LÝ
 # ==========================================
 
-# Cắt bỏ từ vị trí xuất hiện SĐT / Website / Email / MST trở về sau trong địa chỉ cửa hàng
+# Cắt bỏ từ vị trí xuất hiện SĐT / Website / Email / MST / ROC / GST No trở về sau trong địa chỉ cửa hàng
 _ADDRESS_CUT_PATTERN = re.compile(
     r"[\s,;|\-–]*(?:"
-    r"(?<![\w])(?:s[đd]t|đt|dt|tel|phone|fax|hotline|website|web|e-?mail|mst|m[aã]\s*s[oố]\s*thu[eế])\s*[:.\-]"
+    r"(?<![\w])(?:s[đd]t|đt|dt|tel|phone|fax|hotline|website|web|e-?mail|mst|m[aã]\s*s[oố]\s*thu[eế]|roc\s*no|gst\s*no|reg\s*no|co\.?\s*no|vat\s*(?:reg|no))\s*[:.\-]"
     r"|(?<![\w])(?:hotline|website|e-?mail)(?![\w])"
     r"|https?://|www\."
     r").*$",
@@ -125,87 +132,122 @@ def clean_document_form_items(items: list) -> list:
     return cleaned
 
 
-def _parse_vnd(num_str: str) -> float:
-    """Chuyển chuỗi tiền VNĐ ('21.521', '21,521', '21.521,00') thành số."""
-    s = str(num_str or "").strip()
-    s = re.sub(r"[.,]\d{2}$", "", s) if re.search(r"\d[.,]\d{3}[.,]\d{2}$", s) else s
-    s = s.replace(".", "").replace(",", "").replace(" ", "")
+def _parse_amount_token(num_str: str, currency: str = "VND") -> float:
+    """Chuyển chuỗi số tiền (VNĐ hoặc ngoại tệ có phần thập phân như 15.78, 1,234.56) thành float."""
+    s = str(num_str or "").strip().replace(" ", "")
+    if not s:
+        return 0.0
+    code = normalize_currency_code(currency)
+    if code == "VND":
+        s = re.sub(r"[.,]\d{2}$", "", s) if re.search(r"\d[.,]\d{3}[.,]\d{2}$", s) else s
+        s = s.replace(".", "").replace(",", "")
+        try:
+            return float(s)
+        except ValueError:
+            return 0.0
+
+    # Ngoại tệ: giữ đúng phần thập phân (.,xx)
+    if re.search(r",\d{1,2}$", s) and not re.search(r"\.\d{1,2}$", s):
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", "")
     try:
         return float(s)
     except ValueError:
         return 0.0
 
 
-def infer_tax_amount(text: str, total_amount: float, items_sum: float, store_name: str = "") -> float:
+def infer_tax_amount(
+    text: str,
+    total_amount: float,
+    items_sum: float,
+    store_name: str = "",
+    currency: str = "VND",
+) -> float:
     """
-    Suy luận tiền thuế GTGT khi AI trả về 0:
-    1. Bảng tổng hợp thuế: '10%  215.179  21.521' (T.Suất | Giá chưa thuế | Tiền thuế).
-    2. Dòng có nhãn: 'Thuế GTGT: 21.521', 'Tiền thuế (10%): 21.521', 'VAT: 21.521'.
-    3. Chênh lệch total_amount - items_sum xấp xỉ 5% / 8% / 10% của items_sum.
-    4. Chỉ ghi % thuế suất (VAT 8%) + 'đã bao gồm thuế' -> tính ngược từ tổng tiền.
+    Suy luận tiền thuế GTGT / VAT / GST khi AI trả về 0:
+    1. Bảng tổng hợp thuế: '10% 215.179 21.521' hoặc 'SR @ 6% 263.02 15.78'.
+    2. Dòng có nhãn: 'Thuế GTGT: 21.521', 'GST/TAX 6%: RM 15.78', 'VAT: ...'.
+    3. Chênh lệch total_amount - items_sum xấp xỉ mức thuế suất phổ biến (5%..25%).
+    4. Chỉ ghi % thuế suất (VAT 8% / GST 6%) + 'đã bao gồm thuế' -> tính ngược từ tổng tiền.
     """
     if total_amount <= 0:
         return 0.0
+    code = normalize_currency_code(currency)
     low = str(text or "").lower()
-    max_plausible = total_amount * 0.12
+    max_plausible = total_amount * 0.28
 
-    # 1. Bảng tổng hợp thuế
+    # 1. Bảng tổng hợp thuế (VD: "10% 215.179 21.521" hoặc "6% 263.02 15.78")
     table_tax = 0.0
-    for rate_s, base_s, tax_s in re.findall(r"(\d{1,2})\s*%\s+([\d][\d.,]{2,})\s+([\d][\d.,]{1,})", low):
-        rate, base, tax = int(rate_s), _parse_vnd(base_s), _parse_vnd(tax_s)
-        if rate in (5, 8, 10) and base > 0 and tax > 0 and abs(base * rate / 100.0 - tax) <= max(2.0, tax * 0.02):
+    for rate_s, base_s, tax_s in re.findall(r"(\d{1,2})\s*%\s+([\d][\d.,]{1,})\s+([\d][\d.,]{1,})", low):
+        rate = int(rate_s)
+        base = _parse_amount_token(base_s, code)
+        tax = _parse_amount_token(tax_s, code)
+        if 1 <= rate <= 25 and base > 0 and tax > 0 and abs(base * rate / 100.0 - tax) <= max(0.5 if code != "VND" else 2.0, tax * 0.03):
             table_tax += tax
     if 0 < table_tax <= max_plausible:
-        return float(round(table_tax))
+        return round_by_currency(table_tax, code)
 
-    # 2. Dòng thuế có nhãn
+    # 2. Dòng thuế có nhãn (VAT / GTGT / GST / SST / HST / Sales Tax / MwSt / TVA)
     label_matches = re.findall(
-        r"(?:thu[eế]\s*gtgt|ti[eề]n\s*thu[eế]|vat\s*amount|thu[eế]\s*vat|\bvat\b|\btax\b)"
-        r"\s*(?:\(?\s*\d{1,2}\s*%\s*\)?)?\s*[:=]?\s*([\d][\d.,]{2,})",
+        r"(?:thu[eế]\s*gtgt|ti[eề]n\s*thu[eế]|vat\s*amount|thu[eế]\s*vat|gst/tax|\bgst\b|\bsst\b|\bhst\b|sales\s*tax|consumption\s*tax|mwst|tva|\bvat\b|\btax\b)"
+        r"\s*(?:\(?\s*\d{1,2}\s*%\s*\)?)?\s*[:=]?\s*(?:rm|myr|usd|eur|gbp|sgd|thb|aud|cad|chf|hkd|twd|jpy|krw|cny|idr|php|inr|aed|sar|vnd|vnđ|[\$€£฿₩₱₹₽₺])?\s*([\d][\d.,]*)",
         low,
     )
-    label_values = [_parse_vnd(v) for v in label_matches]
+    label_values = [_parse_amount_token(v, code) for v in label_matches]
     label_values = [v for v in label_values if 0 < v <= max_plausible]
     if label_values:
-        return float(round(max(label_values)))
+        return round_by_currency(max(label_values), code)
 
     # 3. Chênh lệch giữa tổng thanh toán và tổng tiền hàng chưa thuế
     if items_sum > 0 and total_amount > items_sum:
         diff = total_amount - items_sum
         ratio = diff / items_sum * 100.0
-        if any(abs(ratio - r) <= 0.6 for r in (5, 8, 10)):
-            return float(round(diff))
+        common_rates = (5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 18, 20)
+        if any(abs(ratio - r) <= 0.6 for r in common_rates):
+            return round_by_currency(diff, code)
 
     # 4. Chỉ có thuế suất %
-    has_vat_mention = any(kw in low for kw in ["vat", "gtgt", "thuế", "thue"])
-    rates = [int(m) for m in re.findall(r"(?:vat|gtgt|thu[eế]\s*su[aấ]t)\s*[:\-]?\s*(5|8|10)\s*%", low)]
+    has_vat_mention = any(kw in low for kw in ["vat", "gtgt", "thuế", "thue", "gst", "sst", "sales tax", "mwst", "tva"])
+    rates = [int(m) for m in re.findall(r"(?:vat|gtgt|gst|sst|hst|mwst|tva|thu[eế]\s*su[aấ]t)\s*(?:/tax)?\s*[:@\-]?\s*(\d{1,2})\s*%", low)]
     if not rates and has_vat_mention:
-        rates = [int(m) for m in re.findall(r"\b(5|8|10)\s*%", low)]
+        rates = [int(m) for m in re.findall(r"\b(5|6|7|8|9|10|12|15|18|20)\s*%", low)]
+    tol = 0.05 if code != "VND" else 10.0
     is_inclusive = any(
-        kw in low for kw in ["đã bao gồm thuế", "da bao gom thue", "đã gồm thuế", "da gom thue",
-                             "bao gồm gtgt", "bao gom gtgt", "bao gồm vat", "bao gom vat"]
-    ) or (items_sum > 0 and abs(items_sum - total_amount) <= 10.0)
+        kw in low for kw in [
+            "đã bao gồm thuế", "da bao gom thue", "đã gồm thuế", "da gom thue",
+            "bao gồm gtgt", "bao gom gtgt", "bao gồm vat", "bao gom vat",
+            "incl. vat", "incl vat", "inclusive of gst", "incl. gst", "tax included",
+        ]
+    ) or (items_sum > 0 and abs(items_sum - total_amount) <= tol)
     if not rates and (is_inclusive and has_vat_mention or "aeon" in store_name.lower()):
         rates, is_inclusive = [8], True
     if rates:
         rate = max(set(rates), key=rates.count)
         if is_inclusive:
-            return float(round(total_amount * rate / (100.0 + rate)))
-        return float(round(total_amount * rate / 100.0))
+            return round_by_currency(total_amount * rate / (100.0 + rate), code)
+        return round_by_currency(total_amount * rate / 100.0, code)
     return 0.0
 
-def build_invoice_prompt(ocr_text: str) -> str:
+def build_invoice_prompt(ocr_text: str = "", include_ocr: bool = True) -> str:
     """Xây dựng prompt trích xuất Multimodal hỗ trợ song song cả Hóa đơn (SROIE) và Tài liệu / Biểu mẫu có cấu trúc (FUNSD)."""
+    use_ocr = bool(include_ocr and str(ocr_text or "").strip())
+    if use_ocr:
+        source_section = f"""HÌNH ẢNH CHỨNG TỪ ĐÍNH KÈM là nguồn chân lý chính (Primary Source of Truth).
+Dưới đây là văn bản OCR đã qua lọc độ tin cậy cao để hỗ trợ đối chiếu các con số, ngày tháng và mã chứng từ. LƯU Ý BẮT BUỘC: Nếu bất kỳ từ hay ký tự nào trong văn bản OCR có dấu hiệu sai chính tả, vỡ ký tự hoặc mâu thuẫn với chữ nhìn thấy trực tiếp trên ảnh (đặc biệt là tên cửa hàng/thương hiệu), BẮT BUỘC ưu tiên đọc theo HÌNH ẢNH GỐC và bỏ qua từ OCR bị nhiễu đó:
+
+VĂN BẢN OCR ĐỘ TIN CẬY CAO:
+---
+{ocr_text}
+---"""
+    else:
+        source_section = """Hãy quan sát trực tiếp HÌNH ẢNH CHỨNG TỪ ĐÍNH KÈM để trích xuất thông tin chuẩn xác 100%:"""
+
     return f"""Bạn là một chuyên gia Document AI đa phương thức (Multimodal Document AI), chuyên trích xuất dữ liệu từ cả 2 loại chứng từ:
 1. HÓA ĐƠN MUA BÁN / BIÊN LAI THANH TOÁN (Dataset SROIE & Hóa đơn thực tế).
 2. TÀI LIỆU / BIỂU MẪU CÓ CẤU TRÚC (Dataset FUNSD: Phiếu đăng ký, phiếu thông tin, đơn đề nghị, biểu mẫu hành chính/khoa học/y tế có các cặp Nhãn trường Key -> Nội dung Value và các ô chọn Checkbox).
 
-Hãy đối chiếu trực tiếp HÌNH ẢNH CHỨNG TỪ ĐÍNH KÈM với văn bản OCR dưới đây để khôi phục thông tin chuẩn xác 100%:
-
-VĂN BẢN OCR THAM KHẢO:
----
-{ocr_text}
----
+{source_section}
 
 QUY TẮC TRÍCH XUẤT BẮT BUỘC:
 A. PHÂN BIỆT LOẠI CHỨNG TỪ (`invoice_type`):
@@ -246,22 +288,41 @@ C. QUY TẮC KHI CHỨNG TỪ LÀ HÓA ĐƠN MUA HÀNG / BIÊN LAI (chuẩn SROI
    2. store_address: CHỈ chứa DUY NHẤT địa chỉ vật lý của chi nhánh/cửa hàng (Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố). Đọc kỹ từ hình ảnh để khôi phục đúng. Nếu không có địa chỉ thì trả về "".
       - TUYỆT ĐỐI KHÔNG đưa Số điện thoại (ĐT, SĐT, Tel, Phone, Hotline), Website (www., .com, .vn, http), Email hay Mã số thuế (MST) vào store_address.
    3. date: Ngày xuất hóa đơn theo định dạng chuẩn DD/MM/YYYY (ví dụ: "28/02/2019", "10/09/2026"). Nếu năm chỉ có 2 chữ số (YY) thì chuẩn hóa thành 4 chữ số (20YY hoặc 19YY phù hợp).
-   4. total_amount: Tổng số tiền thanh toán cuối cùng trên hóa đơn (kiểu số thực float). Đối chiếu kỹ với tổng thành tiền của các dòng hàng và dòng "TỔNG CỘNG" / "THÀNH TIỀN" / "TỔNG THANH TOÁN" trên ảnh.
-   5. tax_amount: Tổng tiền thuế GTGT / VAT trên hóa đơn (kiểu số thực float, làm tròn về số nguyên VNĐ):
-      - Trường hợp 1: Trên hóa đơn có in sẵn số tiền thuế GTGT / VAT bằng tiền -> lấy đúng số tiền đó. Đọc kỹ BẢNG TỔNG HỢP THUẾ ở cuối hóa đơn (dòng "Thuế GTGT", "Tiền thuế", "VAT 8%", "VAT 10%", hoặc bảng dạng "T.Suat | GB chua co GTGT | Thue GTGT" như "2>10%  215.179  21.521" -> tax_amount = 21521.0). Nếu có nhiều dòng thuế suất thì CỘNG TỔNG tiền thuế các dòng.
-      - Trường hợp 2: Trên hóa đơn KHÔNG in sẵn số tiền thuế bằng VNĐ mà chỉ ghi mức phần trăm thuế suất trên từng dòng hàng hoặc cuối phiếu (ví dụ: "VAT 8%", "VAT 10%", "GTGT 8%", "VAT 5%"...) kèm dòng "GIÁ TRÊN ĐÃ BAO GỒM THUẾ GTGT" (như hóa đơn siêu thị AEON, WinMart, Co.opmart...) -> BẮT BUỘC tự động tính ra số tiền thuế GTGT theo công thức giá đã gồm thuế:
-        tax_amount = round(total_amount * vat_rate / (100 + vat_rate))
-        (Ví dụ: total_amount = 48800 và các mặt hàng ghi VAT 8% -> tax_amount = round(48800 * 8 / 108) = 3615.0).
-      - Trường hợp 3: Nếu hóa đơn hoàn toàn không đề cập đến VAT/GTGT thì mới để 0.0.
+   3b. currency: Mã đơn vị tiền tệ chuẩn ISO 4217 (3 chữ cái IN HOA) của hóa đơn dựa vào ký hiệu tiền tệ, quốc gia, địa chỉ trên ảnh:
+      - Hóa đơn Việt Nam (VNĐ, đ, Việt Nam): "VND"
+      - Hóa đơn nước ngoài: trả về ĐÚNG mã tiền tệ của quốc gia đó! Ví dụ:
+        + Malaysia (RM, SDN BHD, MALAYSIA): "MYR"
+        + Mỹ ($, USD, USA): "USD"
+        + Châu Âu (€, EUR, France/Germany/Italy/Spain...): "EUR"
+        + Anh (£, GBP, UK): "GBP"
+        + Singapore (S$, SGD, PTE LTD): "SGD"
+        + Thái Lan (฿, THB, tiếng Thái): "THB"
+        + Nhật Bản (¥, JPY, chữ Nhật): "JPY"
+        + Hàn Quốc (₩, KRW, chữ Hàn): "KRW"
+        + Trung Quốc (¥/RMB, CNY, chữ Trung): "CNY"
+        + Đài Loan (NT$, TWD): "TWD"
+        + Hồng Kông (HK$, HKD): "HKD"
+        + Úc (A$, AUD, PTY LTD): "AUD"
+        + Canada (C$, CAD): "CAD"
+        + Thụy Sĩ (CHF), New Zealand (NZD), Indonesia (Rp -> "IDR"), Philippines (₱ -> "PHP"), Lào (₭ -> "LAK"), Campuchia (៛ -> "KHR"), Myanmar (Ks -> "MMK"), Brunei (B$ -> "BND"), Ấn Độ (₹ -> "INR"), UAE (AED), Ả Rập Xê Út (SAR), Nga (₽ -> "RUB"), Thụy Điển (SEK), Na Uy (NOK), Đan Mạch (DKK), Ba Lan (PLN), Thổ Nhĩ Kỳ (₺ -> "TRY"), Brazil (R$ -> "BRL"), Mexico (MXN), Nam Phi (ZAR).
+   4. total_amount: Tổng số tiền thanh toán cuối cùng theo ĐÚNG ĐƠN VỊ TIỀN TỆ GỐC của hóa đơn (kiểu số thực float). Đối chiếu kỹ với dòng "TOTAL" / "TỔNG CỘNG" / "THÀNH TIỀN" / "TỔNG THANH TOÁN" trên ảnh.
+      - LƯU Ý CỰC KỲ QUAN TRỌNG VỀ SỐ THẬP PHÂN: Với hóa đơn nước ngoài (MYR, USD, EUR, SGD, GBP, THB, AUD...), TUYỆT ĐỐI GIỮ NGUYÊN phần thập phân gốc (ví dụ RM 278.80 -> xuất 278.8, KHÔNG tự ý làm tròn thành 279). Chỉ làm tròn về số nguyên khi currency là "VND".
+   5. tax_amount: Tổng tiền thuế GTGT / VAT / GST / SST / HST / Sales Tax trên hóa đơn (kiểu số thực float, GIỮ NGUYÊN phần thập phân gốc nếu là ngoại tệ; chỉ làm tròn về số nguyên khi là VND):
+      - Trường hợp 1: Trên hóa đơn có in sẵn số tiền thuế bằng tiền -> lấy đúng số tiền đó (VD: "GST/TAX 6%: RM 15.78" hoặc bảng "SR @ 6% 263.02 15.78" -> tax_amount = 15.78; bảng "2>10% 215.179 21.521" -> tax_amount = 21521.0). Nếu có nhiều dòng thuế suất thì CỘNG TỔNG tiền thuế các dòng.
+      - Trường hợp 2: Trên hóa đơn KHÔNG in sẵn số tiền thuế mà chỉ ghi mức phần trăm thuế suất kèm dòng giá đã bao gồm thuế ("GIÁ TRÊN ĐÃ BAO GỒM THUẾ GTGT", "Incl. VAT/GST"...) -> tự tính:
+        tax_amount = total_amount * vat_rate / (100 + vat_rate) (giữ 2 số thập phân nếu là ngoại tệ, làm tròn nguyên nếu là VND).
+      - Trường hợp 3: Nếu hóa đơn hoàn toàn không đề cập đến VAT/GTGT/GST/Tax thì để 0.0.
    6. items: Danh sách tất cả các dòng hàng hóa/dịch vụ xuất hiện trên hóa đơn theo cấu trúc:
-      [{{"item_name": "Tên sản phẩm", "unit": "Đơn vị tính (Chai, Lon, Ly, Cái, Hộp, Kg, Gói, Phần... hoặc \"\" nếu không rõ)", "quantity": 1, "unit_price": 0.0, "total_price": 0.0}}]
-      - Trên nhiều hóa đơn siêu thị/nhà hàng, cột ngoài cùng bên trái là cột "VAT" (mã nhóm thuế, ví dụ số 2) hoặc "STT". TUYỆT ĐỐI KHÔNG nhầm cột mã VAT hoặc STT ở đầu dòng thành số lượng (quantity) của sản phẩm!
-      - Kiểm tra toán học cho từng dòng: quantity * unit_price phải bằng total_price.
+      [{{"item_name": "Tên sản phẩm", "unit": "Đơn vị tính (Chai, Lon, Ly, Cái, Hộp, Kg, Unit... hoặc \"\" nếu không rõ)", "quantity": 1, "unit_price": 0.0, "total_price": 0.0}}]
+      - GIỮ NGUYÊN phần thập phân của unit_price và total_price đối với hóa đơn ngoại tệ (ví dụ: 45.29, 90.57, 155.66, 16.99, 16.79 — TUYỆT ĐỐI không làm tròn thành 45 hay 91).
+      - Trên nhiều hóa đơn siêu thị/nhà hàng, cột ngoài cùng bên trái là cột "VAT" (mã nhóm thuế) hoặc "STT". TUYỆT ĐỐI KHÔNG nhầm cột mã VAT hoặc STT ở đầu dòng thành số lượng (quantity) của sản phẩm!
       - Giữ nguyên từng dòng hàng theo đúng thứ tự in trên hóa đơn, KHÔNG tự ý gộp các dòng sản phẩm trùng tên.
    7. raw_text_enriched: Nhìn trực tiếp vào ảnh hóa đơn và chép lại đầy đủ toàn bộ nội dung văn bản từ trên xuống dưới (Tên đơn vị, Địa chỉ, MST, Số ĐT, Số HĐ/Ticket, Thu ngân, danh sách hàng hóa, Tổng cộng, Bảng thuế GTGT, chữ ký và dấu mộc nếu có).
 
 D. ĐẾM SỐ CHỨNG TỪ TRONG ẢNH (detected_invoice_count): Quan sát kỹ toàn bộ bức ảnh và ĐẾM số tờ hóa đơn/biên lai/tài liệu ĐỘC LẬP (tách rời về mặt vật lý, có tiêu đề/tên cửa hàng/tổng tiền riêng) xuất hiện. Trả về "detected_invoice_count": <số nguyên>. Nếu chỉ có 1 chứng từ thì trả về 1.
    sub_invoices (tùy chọn): Nếu có từ 2 chứng từ độc lập trở lên, liệt kê sơ lược mỗi chứng từ ({{"store_name": "...", "total_amount": 0.0}}) vào mảng "sub_invoices". Nếu chỉ có 1 chứng từ thì trả về "sub_invoices": [].
+
+BẮT BUỘC LUÔN trả về MỘT JSON Object duy nhất {{ ... }} (TUYỆT ĐỐI KHÔNG trả về JSON Array [ {{...}}, {{...}} ] ngay cả khi phát hiện từ 2 hóa đơn trở lên; chỉ điền "detected_invoice_count" >= 2 và liệt kê tóm tắt từng hóa đơn vào mảng "sub_invoices").
 
 Chỉ trả về JSON thuần hợp lệ (không giải thích, không bọc trong markdown):
 {{
@@ -269,6 +330,7 @@ Chỉ trả về JSON thuần hợp lệ (không giải thích, không bọc tro
     "store_address": "Địa chỉ cửa hàng hoặc Đơn vị/Người đăng ký",
     "date": "DD/MM/YYYY",
     "invoice_type": "Other",
+    "currency": "VND",
     "total_amount": 0.0,
     "tax_amount": 0.0,
     "items": [
@@ -302,6 +364,7 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
         "phiếu tính tiền", "ma xac thuc", "mã xác thực", "macqt", "lucky"
     }
     current_store = str(parsed_json.get("store_name") or "").strip()
+    parsed_json["store_name"] = current_store
 
     brand_rules = [
         (["phuc long", "phuclong", "pluiclon", "phiuciong", "piiclong", "phdctong", "phuc tog", "phuctog"], "Phúc Long"),
@@ -345,6 +408,8 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
             if len(y) == 2:
                 y = ("19" + y) if int(y) >= 50 else ("20" + y)
             parsed_json["date"] = f"{d_i:02d}/{m_i:02d}/{y}"
+        else:
+            parsed_json["date"] = ""
     else:
         date_match = re.match(r"^(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{2,4})$", current_date)
         if date_match:
@@ -355,10 +420,17 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
             if len(y) == 2:
                 y = ("19" + y) if int(y) >= 50 else ("20" + y)
             parsed_json["date"] = f"{d_i:02d}/{m_i:02d}/{y}"
+        else:
+            parsed_json["date"] = current_date
 
-    # 4. Kiểm toán toán học từng dòng hàng (items)
+    # 3b. Xác định đơn vị tiền tệ trước khi kiểm toán số liệu để bảo toàn đúng số thập phân ngoại tệ
+    currency = detect_invoice_currency(parsed_json, raw_text_str + "\n" + enriched_str)
+    parsed_json["currency"] = currency
+
+    # 4. Kiểm toán toán học từng dòng hàng (items) — bảo toàn phần thập phân ngoại tệ
     raw_items = parsed_json.get("items") or []
     normalized_items = []
+    same_tol = 1.0 if currency == "VND" else 0.02
     for item in raw_items:
         if not isinstance(item, dict):
             continue
@@ -367,36 +439,47 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
             continue
 
         try:
-            qty = int(float(item.get("quantity", 1) or 1))
+            qty_f = float(item.get("quantity", 1) if item.get("quantity") is not None else 1)
         except (ValueError, TypeError):
-            qty = 1
-        if qty <= 0:
-            qty = 1
-
+            qty_f = 1.0
         try:
             unit = float(item.get("unit_price", 0.0) or 0.0)
         except (ValueError, TypeError):
             unit = 0.0
-
         try:
             tot = float(item.get("total_price", 0.0) or 0.0)
         except (ValueError, TypeError):
             tot = 0.0
 
+        if qty_f < 0:
+            qty_f = 1.0
+        elif qty_f == 0 and (unit > 0 or tot > 0):
+            qty_f = 1.0
+        qty = int(qty_f) if qty_f == int(qty_f) else round(qty_f, 3)
+
         # Nếu quantity > 1 nhưng unit_price == total_price (do đọc nhầm cột mã VAT ở đầu dòng thành số lượng)
-        if qty > 1 and unit > 0 and tot > 0 and abs(unit - tot) < 1.0:
+        if qty > 1 and unit > 0 and tot > 0 and abs(unit - tot) < same_tol:
             qty = 1
 
-        # Khôi phục hoặc đồng bộ unit_price và total_price theo công thức quantity * unit_price == total_price
-        if tot > 0 and unit <= 0:
-            unit = float(round(tot / qty))
-        elif unit > 0 and tot <= 0:
-            tot = float(round(unit * qty))
-        elif tot > 0 and unit > 0 and abs(qty * unit - tot) > 1.0:
-            unit = float(round(tot / qty))
+        # Khôi phục hoặc đồng bộ unit_price và total_price (tránh ghi đè lệch nhỏ do làm tròn/chiết khấu ngoại tệ)
+        if qty > 0:
+            if tot > 0 and unit <= 0:
+                unit = round_by_currency(tot / qty, currency)
+            elif unit > 0 and tot <= 0:
+                tot = round_by_currency(unit * qty, currency)
+            elif tot > 0 and unit > 0:
+                diff_tol = 1.0 if currency == "VND" else max(1.0, tot * 0.15)
+                if abs(qty * unit - tot) > diff_tol:
+                    unit = round_by_currency(tot / qty, currency)
+                else:
+                    unit = round_by_currency(unit, currency)
+                    tot = round_by_currency(tot, currency)
+            else:
+                unit = round_by_currency(unit, currency)
+                tot = round_by_currency(tot, currency)
         else:
-            unit = float(round(unit))
-            tot = float(round(tot))
+            unit = round_by_currency(unit, currency)
+            tot = round_by_currency(tot, currency)
 
         unit_label = str(item.get("unit") or "").strip()
         if unit_label.upper() in ("N/A", "NONE", "NULL", "-"):
@@ -412,25 +495,24 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
 
     parsed_json["items"] = normalized_items
 
-    # 5. Kiểm toán total_amount và tax_amount (tự động làm tròn VNĐ về số nguyên để không bắt user chọn lại)
+    # 5. Kiểm toán total_amount và tax_amount (chỉ làm tròn số nguyên cho VND, giữ số thập phân cho ngoại tệ)
     try:
-        total_amount = float(round(float(parsed_json.get("total_amount", 0.0) or 0.0)))
+        total_amount = round_by_currency(float(parsed_json.get("total_amount", 0.0) or 0.0), currency)
     except (ValueError, TypeError):
         total_amount = 0.0
 
-    items_sum = float(round(sum(i["total_price"] for i in normalized_items)))
+    items_sum = round_by_currency(sum(i["total_price"] for i in normalized_items), currency)
     if total_amount <= 0 and items_sum > 0:
         total_amount = items_sum
     parsed_json["total_amount"] = total_amount
 
     try:
-        tax_amount = float(round(float(parsed_json.get("tax_amount", 0.0) or 0.0)))
+        tax_amount = round_by_currency(float(parsed_json.get("tax_amount", 0.0) or 0.0), currency)
     except (ValueError, TypeError):
         tax_amount = 0.0
 
-    # (Việc suy luận tax_amount khi bằng 0 được thực hiện ở bước 5c, sau khi đã xác định loại chứng từ)
     parsed_json["tax_amount"] = max(0.0, tax_amount)
-    parsed_json["subtotal"] = float(round(max(0.0, total_amount - parsed_json["tax_amount"])))
+    parsed_json["subtotal"] = round_by_currency(max(0.0, total_amount - parsed_json["tax_amount"]), currency)
 
     # 5b. Chuẩn hóa danh mục invoice_type khớp với 6 giá trị của Frontend (bao gồm Document/Form cho FUNSD)
     valid_types = {"Document/Form", "Supermarket", "Cafe/Restaurant", "Utility", "Shopping", "Other"}
@@ -478,15 +560,18 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
         else:
             parsed_json["invoice_type"] = "Other"
 
-    # 5c. Hậu xử lý theo loại chứng từ
+    # 5c. Hậu xử lý theo loại chứng từ & tính tỷ giá quy đổi VNĐ
     if parsed_json["invoice_type"] == "Document/Form":
         # Tài liệu / Biểu mẫu: không có tiền, làm sạch ký tự đầu dòng & suy luận tên trường
+        parsed_json["currency"] = "VND"
+        parsed_json["exchange_rate"] = 1.0
+        parsed_json["total_amount_vnd"] = 0.0
         parsed_json["total_amount"] = 0.0
         parsed_json["tax_amount"] = 0.0
         parsed_json["subtotal"] = 0.0
         parsed_json["items"] = clean_document_form_items(normalized_items)
     else:
-        # Hóa đơn: làm sạch địa chỉ (bỏ SĐT, Website, MST...) và suy luận thuế GTGT nếu đang bằng 0
+        # Hóa đơn: làm sạch địa chỉ (bỏ SĐT, Website, MST...) và suy luận thuế GTGT/VAT/GST nếu đang bằng 0
         parsed_json["store_address"] = clean_store_address(parsed_json.get("store_address", ""))
         if parsed_json["tax_amount"] <= 0 and total_amount > 0:
             inferred_tax = infer_tax_amount(
@@ -494,10 +579,16 @@ def normalize_invoice_extracted_data(parsed_json: dict, raw_text: str) -> dict:
                 total_amount,
                 items_sum,
                 str(parsed_json.get("store_name") or ""),
+                currency=currency,
             )
             if inferred_tax > 0:
                 parsed_json["tax_amount"] = inferred_tax
-                parsed_json["subtotal"] = float(round(max(0.0, total_amount - inferred_tax)))
+                parsed_json["subtotal"] = round_by_currency(max(0.0, total_amount - inferred_tax), currency)
+
+        fx_rate = get_rate_to_vnd(currency)
+        parsed_json["currency"] = currency
+        parsed_json["exchange_rate"] = fx_rate
+        parsed_json["total_amount_vnd"] = convert_to_vnd(parsed_json["total_amount"], currency, fx_rate)
 
     # Chuẩn hóa số lượng chứng từ phát hiện trong ảnh
     try:

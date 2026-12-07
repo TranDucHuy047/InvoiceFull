@@ -90,6 +90,9 @@ export const batchRestoreInvoices = batchRestoreTrash;
 export const exportCSV = (params) =>
   api.get('/api/invoices/export', { params, responseType: 'blob' });
 
+export const getCurrencies = (refresh = false) =>
+  api.get('/api/currencies', { params: refresh ? { refresh: true } : undefined });
+
 // Upload/Analyze
 export const analyzeInvoice = (formData, forceOverwrite = false) =>
   api.post(`/api/analyze-invoice?force_overwrite=${Boolean(forceOverwrite)}`, formData, {
@@ -133,10 +136,12 @@ export const clearAllChatHistory = deleteAllChatHistory;
 // Reports
 export const submitReport = (data) => api.post('/api/reports', data);
 
-export const createReport = (invoiceId, reason, details) =>
+export const createReport = (invoiceId, reason, details, extra = {}) =>
   submitReport({
     invoice_id: invoiceId && invoiceId !== 'N/A' ? String(invoiceId) : null,
     description: `[${reason}] ${details}`,
+    target_type: extra.targetType || null,
+    target_label: extra.targetLabel || null,
   });
 
 export const getReports = () => api.get('/api/reports');

@@ -1,0 +1,1116 @@
+{
+  "generated_at": "2026-12-04 12:26:37",
+  "alpha": 0.5,
+  "fusion_type": "relativeScoreFusion",
+  "ks": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "avg_precision_at_k": {
+    "1": 0.8125,
+    "2": 0.8438,
+    "3": 0.875,
+    "4": 0.7969,
+    "5": 0.7125
+  },
+  "avg_recall_at_k": {
+    "1": 0.1625,
+    "2": 0.3375,
+    "3": 0.525,
+    "4": 0.6375,
+    "5": 0.7125
+  },
+  "parent_invoice_top1_hit": 0.875,
+  "parent_invoice_mrr": 0.9271,
+  "per_document": {
+    "DOC-01": {
+      "doc_title": "Phúc Long Coffee & Tea - Phiếu thanh toán",
+      "chart_label": "DOC-01: HĐ Phúc Long",
+      "question_count": 4,
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 0.875,
+        "3": 0.9167,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.35,
+        "3": 0.55,
+        "4": 0.6,
+        "5": 0.6
+      }
+    },
+    "DOC-02": {
+      "doc_title": "OJC MARKETING SDN BHD - Cash Bill",
+      "chart_label": "DOC-02: HĐ OJC Marketing",
+      "question_count": 4,
+      "precision_at_k": {
+        "1": 0.75,
+        "2": 0.875,
+        "3": 0.8333,
+        "4": 0.75,
+        "5": 0.65
+      },
+      "recall_at_k": {
+        "1": 0.15,
+        "2": 0.35,
+        "3": 0.5,
+        "4": 0.6,
+        "5": 0.65
+      }
+    },
+    "DOC-03": {
+      "doc_title": "HỢP ĐỒNG THUÊ NHÀ Số 271/HĐTN/2026",
+      "chart_label": "DOC-03: HĐ Thuê Nhà",
+      "question_count": 4,
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.9375,
+        "5": 0.9
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.75,
+        "5": 0.9
+      }
+    },
+    "DOC-04": {
+      "doc_title": "COMPETITIVE PRODUCT INTRODUCTION PROGRESS REPORT",
+      "chart_label": "DOC-04: Báo cáo FUNSD",
+      "question_count": 4,
+      "precision_at_k": {
+        "1": 0.5,
+        "2": 0.625,
+        "3": 0.75,
+        "4": 0.75,
+        "5": 0.7
+      },
+      "recall_at_k": {
+        "1": 0.1,
+        "2": 0.25,
+        "3": 0.45,
+        "4": 0.6,
+        "5": 0.7
+      }
+    }
+  },
+  "per_question": [
+    {
+      "question_id": "Q1",
+      "doc_id": "DOC-01",
+      "question": "Mã cơ quan thuế (Mã CQT) in trên hóa đơn Phúc Long là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-01",
+        "DOC-01",
+        "DOC-01",
+        "DOC-03",
+        "DOC-02"
+      ],
+      "retrieved_scores": [
+        0.9071,
+        0.8718,
+        0.6695,
+        0.5629,
+        0.5
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.9071
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 1,
+          "score": 0.8718
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 0,
+          "score": 0.6695
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.5629
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.5
+        }
+      ]
+    },
+    {
+      "question_id": "Q2",
+      "doc_id": "DOC-01",
+      "question": "Địa chỉ cửa hàng và khung giờ phục vụ ghi trên hóa đơn Phúc Long là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-01",
+        "DOC-01",
+        "DOC-01",
+        "DOC-03",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        0.9479,
+        0.8431,
+        0.8158,
+        0.791,
+        0.5268
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 0,
+          "score": 0.9479
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.8431
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 1,
+          "score": 0.8158
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.791
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.5268
+        }
+      ]
+    },
+    {
+      "question_id": "Q3",
+      "doc_id": "DOC-01",
+      "question": "Mã thu ngân, hình thức mua (#SaleType) và mật khẩu Wifi trên phiếu Phúc Long là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-01",
+        "DOC-01",
+        "DOC-01",
+        "DOC-03",
+        "DOC-02"
+      ],
+      "retrieved_scores": [
+        0.773,
+        0.6454,
+        0.6109,
+        0.5456,
+        0.5
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.773
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 1,
+          "score": 0.6454
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 4,
+          "score": 0.6109
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.5456
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.5
+        }
+      ]
+    },
+    {
+      "question_id": "Q4",
+      "doc_id": "DOC-01",
+      "question": "Theo lưu ý xuất hóa đơn điện tử trên phiếu Phúc Long, khách hàng phải cập nhật thông tin trong bao lâu và điều kiện xuất hóa đơn là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-01",
+        "DOC-03",
+        "DOC-01",
+        "DOC-01",
+        "DOC-02"
+      ],
+      "retrieved_scores": [
+        0.9887,
+        0.6572,
+        0.431,
+        0.4305,
+        0.3696
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 0.5,
+        "3": 0.6667,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.2,
+        "3": 0.4,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.9887
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.6572
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 1,
+          "score": 0.431
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 0,
+          "score": 0.4305
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.3696
+        }
+      ]
+    },
+    {
+      "question_id": "Q5",
+      "doc_id": "DOC-02",
+      "question": "Số hóa đơn (Invoice No) của chứng từ OJC Marketing là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-02",
+        "DOC-02",
+        "DOC-02",
+        "DOC-02",
+        "DOC-02"
+      ],
+      "retrieved_scores": [
+        0.9532,
+        0.8051,
+        0.738,
+        0.6996,
+        0.5828
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 1.0
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 0,
+          "score": 0.9532
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 3,
+          "score": 0.8051
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 1,
+          "score": 0.738
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.6996
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 2,
+          "score": 0.5828
+        }
+      ]
+    },
+    {
+      "question_id": "Q6",
+      "doc_id": "DOC-02",
+      "question": "Tên thu ngân (Cashier) và nhân viên bán hàng (Sales Person) trên hóa đơn OJC Marketing là ai?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-02",
+        "DOC-02",
+        "DOC-02",
+        "DOC-02",
+        "DOC-01"
+      ],
+      "retrieved_scores": [
+        0.9368,
+        0.7757,
+        0.7555,
+        0.6247,
+        0.544
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 0.8
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 0.8
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 1,
+          "score": 0.9368
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 3,
+          "score": 0.7757
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 0,
+          "score": 0.7555
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.6247
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.544
+        }
+      ]
+    },
+    {
+      "question_id": "Q7",
+      "doc_id": "DOC-02",
+      "question": "Phương thức thanh toán, 4 số cuối thẻ và mã chuẩn chi (Approval Code) trên hóa đơn OJC Marketing là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-02",
+        "DOC-02",
+        "DOC-02",
+        "DOC-01",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        0.9131,
+        0.7591,
+        0.741,
+        0.7387,
+        0.7113
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 4,
+          "score": 0.9131
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 2,
+          "score": 0.7591
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 0,
+          "score": 0.741
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.7387
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.7113
+        }
+      ]
+    },
+    {
+      "question_id": "Q8",
+      "doc_id": "DOC-02",
+      "question": "Mã hàng, tên sản phẩm đầy đủ và chính sách đổi trả hàng ở cuối hóa đơn OJC Marketing là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-02",
+        "DOC-01",
+        "DOC-04",
+        "DOC-04"
+      ],
+      "retrieved_scores": [
+        0.7536,
+        0.7472,
+        0.5364,
+        0.5,
+        0.4875
+      ],
+      "precision_at_k": {
+        "1": 0.0,
+        "2": 0.5,
+        "3": 0.3333,
+        "4": 0.25,
+        "5": 0.2
+      },
+      "recall_at_k": {
+        "1": 0.0,
+        "2": 0.2,
+        "3": 0.2,
+        "4": 0.2,
+        "5": 0.2
+      },
+      "parent_top1_hit": 0.0,
+      "parent_mrr": 0.3333,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.7536
+        },
+        {
+          "doc_id": "DOC-02",
+          "chunk_idx": 0,
+          "score": 0.7472
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.5364
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 4,
+          "score": 0.5
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 0,
+          "score": 0.4875
+        }
+      ]
+    },
+    {
+      "question_id": "Q9",
+      "doc_id": "DOC-03",
+      "question": "Số hợp đồng và diện tích sử dụng căn nhà cho thuê trong hợp đồng thuê nhà là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        1.0,
+        0.683,
+        0.6769,
+        0.4378,
+        0.3459
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 1.0
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 1.0
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 0,
+          "score": 0.683
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.6769
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 3,
+          "score": 0.4378
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 4,
+          "score": 0.3459
+        }
+      ]
+    },
+    {
+      "question_id": "Q10",
+      "doc_id": "DOC-03",
+      "question": "Thời hạn thuê bắt đầu từ ngày nào đến ngày nào và thanh toán vào ngày mấy hàng tháng qua ngân hàng nào?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-01",
+        "DOC-01"
+      ],
+      "retrieved_scores": [
+        1.0,
+        0.7402,
+        0.4629,
+        0.3718,
+        0.3322
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 1.0
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 0,
+          "score": 0.7402
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.4629
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 0,
+          "score": 0.3718
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.3322
+        }
+      ]
+    },
+    {
+      "question_id": "Q11",
+      "doc_id": "DOC-03",
+      "question": "Dựa trên giá thuê mỗi tháng ở Điều 2 và quy định đặt cọc 3 tháng tiền thuê ở Điều 3, tổng số tiền đặt cọc cụ thể Bên B phải đóng là bao nhiêu?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        1.0,
+        0.6478,
+        0.3653,
+        0.3356,
+        0.2558
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 1.0
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 1.0
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 0,
+          "score": 0.6478
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.3653
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 4,
+          "score": 0.3356
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 3,
+          "score": 0.2558
+        }
+      ]
+    },
+    {
+      "question_id": "Q12",
+      "doc_id": "DOC-03",
+      "question": "Theo Điều 4 hợp đồng thuê nhà, trách nhiệm của Bên A và nghĩa vụ của Bên B được quy định như thế nào?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        1.0,
+        0.5077,
+        0.4899,
+        0.357,
+        0.2749
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 1.0
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 1.0
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.5077
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 0,
+          "score": 0.4899
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 3,
+          "score": 0.357
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 4,
+          "score": 0.2749
+        }
+      ]
+    },
+    {
+      "question_id": "Q13",
+      "doc_id": "DOC-04",
+      "question": "Tên thương hiệu (BRAND) và nhà sản xuất (MANUFACTURER) trong báo cáo Competitive Product Introduction là gì?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-04",
+        "DOC-04",
+        "DOC-04",
+        "DOC-04",
+        "DOC-04"
+      ],
+      "retrieved_scores": [
+        0.928,
+        0.8715,
+        0.6581,
+        0.6265,
+        0.5687
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.8,
+        "5": 1.0
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 3,
+          "score": 0.928
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 1,
+          "score": 0.8715
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 0,
+          "score": 0.6581
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 4,
+          "score": 0.6265
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 2,
+          "score": 0.5687
+        }
+      ]
+    },
+    {
+      "question_id": "Q14",
+      "doc_id": "DOC-04",
+      "question": "Khu vực thị trường thử nghiệm (TEST MARKET GEOGRAPHY) gồm các phân vùng nào và bang nào được ghi chú viết tay?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-03",
+        "DOC-04",
+        "DOC-04",
+        "DOC-03"
+      ],
+      "retrieved_scores": [
+        0.7646,
+        0.6939,
+        0.6263,
+        0.5826,
+        0.5435
+      ],
+      "precision_at_k": {
+        "1": 0.0,
+        "2": 0.0,
+        "3": 0.3333,
+        "4": 0.5,
+        "5": 0.4
+      },
+      "recall_at_k": {
+        "1": 0.0,
+        "2": 0.0,
+        "3": 0.2,
+        "4": 0.4,
+        "5": 0.4
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.7646
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 1,
+          "score": 0.6939
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 3,
+          "score": 0.6263
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 0,
+          "score": 0.5826
+        },
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 0,
+          "score": 0.5435
+        }
+      ]
+    },
+    {
+      "question_id": "Q15",
+      "doc_id": "DOC-04",
+      "question": "Tại mục INDEPENDENTS, các gói hàng cũ đang được khuyến mãi giảm giá ở mức bao nhiêu trên mỗi gói và mỗi thùng (carton)?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-03",
+        "DOC-04",
+        "DOC-04",
+        "DOC-04",
+        "DOC-01"
+      ],
+      "retrieved_scores": [
+        0.743,
+        0.5523,
+        0.4991,
+        0.482,
+        0.4686
+      ],
+      "precision_at_k": {
+        "1": 0.0,
+        "2": 0.5,
+        "3": 0.6667,
+        "4": 0.75,
+        "5": 0.6
+      },
+      "recall_at_k": {
+        "1": 0.0,
+        "2": 0.2,
+        "3": 0.4,
+        "4": 0.6,
+        "5": 0.6
+      },
+      "parent_top1_hit": 0.0,
+      "parent_mrr": 0.5,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-03",
+          "chunk_idx": 2,
+          "score": 0.743
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 0,
+          "score": 0.5523
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 2,
+          "score": 0.4991
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 4,
+          "score": 0.482
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.4686
+        }
+      ]
+    },
+    {
+      "question_id": "Q16",
+      "doc_id": "DOC-04",
+      "question": "Theo mục ADVERTISING, những vật phẩm P.O.S. nào mang thiết kế mới và bảng quảng cáo (billboards) xuất hiện ở bang nào?",
+      "total_relevant_chunks": 5,
+      "retrieved_doc_ids": [
+        "DOC-04",
+        "DOC-04",
+        "DOC-04",
+        "DOC-01",
+        "DOC-04"
+      ],
+      "retrieved_scores": [
+        0.8521,
+        0.8374,
+        0.7728,
+        0.6146,
+        0.4744
+      ],
+      "precision_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 0.75,
+        "5": 0.8
+      },
+      "recall_at_k": {
+        "1": 0.2,
+        "2": 0.4,
+        "3": 0.6,
+        "4": 0.6,
+        "5": 0.8
+      },
+      "parent_top1_hit": 1.0,
+      "parent_mrr": 1.0,
+      "top_chunk_previews": [
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 2,
+          "score": 0.8521
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 4,
+          "score": 0.8374
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 0,
+          "score": 0.7728
+        },
+        {
+          "doc_id": "DOC-01",
+          "chunk_idx": 2,
+          "score": 0.6146
+        },
+        {
+          "doc_id": "DOC-04",
+          "chunk_idx": 1,
+          "score": 0.4744
+        }
+      ]
+    }
+  ]
+}

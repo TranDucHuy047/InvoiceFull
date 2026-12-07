@@ -23,12 +23,20 @@ from database import (
     get_trash_invoices, 
     get_invoice_by_id
 )
-from ocr_engine import extract_text_from_image
+from ocr_engine import extract_text_from_image, extract_text_with_confidence
 from auth import get_current_user
 
 # Import service gọi AI và chuẩn hóa hóa đơn
 from llm_service import call_llm_with_retry
 from invoice_normalizer import build_invoice_prompt, normalize_invoice_extracted_data
+from currency_service import (
+    normalize_currency_code,
+    round_by_currency,
+    get_rate_to_vnd,
+    convert_to_vnd,
+    format_amount_with_vnd,
+    list_currencies_payload,
+)
 
 # Khởi tạo Router
 router = APIRouter()
@@ -49,55 +57,109 @@ def detect_multiple_invoices(parsed_json: dict) -> bool:
     return count >= 2 or (isinstance(subs, list) and len(subs) >= 2)
 
 
+def _try_parse_json(raw_str: str):
+    """Thử parse JSON với 3 lớp phòng thủ (strict=False, bỏ trailing comma, escape ký tự điều khiển)."""
+    try:
+        return json.loads(raw_str, strict=False)
+    except Exception:
+        pass
+    try:
+        no_trailing_commas = re.sub(r",\s*([\}\]])", r"\1", raw_str)
+        return json.loads(no_trailing_commas, strict=False)
+    except Exception:
+        pass
+    no_trailing_commas = re.sub(r",\s*([\}\]])", r"\1", raw_str)
+    fixed_ctrl = re.sub(
+        r'[\x00-\x1f\x7f-\x9f]',
+        lambda m: '\\n' if m.group(0) in ('\n', '\r') else ('\\t' if m.group(0) == '\t' else ''),
+        no_trailing_commas
+    )
+    return json.loads(fixed_ctrl, strict=False)
+
+
+def _coerce_to_invoice_dict(parsed) -> dict:
+    """Ép kết quả JSON (Object hoặc Array khi AI tách thành nhiều hóa đơn) về 1 dict chuẩn."""
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, list):
+        dict_items = [x for x in parsed if isinstance(x, dict)]
+        if len(dict_items) >= 2:
+            first = dict(dict_items[0])
+            try:
+                cur_count = int(float(first.get("detected_invoice_count", 1) or 1))
+            except (ValueError, TypeError):
+                cur_count = 1
+            first["detected_invoice_count"] = max(len(dict_items), cur_count)
+            subs = []
+            for d in dict_items:
+                try:
+                    amt = float(d.get("total_amount", 0.0) or 0.0)
+                except (ValueError, TypeError):
+                    amt = 0.0
+                subs.append({
+                    "store_name": str(d.get("store_name") or "").strip(),
+                    "total_amount": amt,
+                })
+            first["sub_invoices"] = subs
+            return first
+        if len(dict_items) == 1:
+            return dict_items[0]
+    raise ValueError(f"Kiểu JSON từ AI không phải object/array hợp lệ: {type(parsed).__name__}")
+
+
 def parse_llm_json_response(response_text: str) -> dict:
     """
     Trích xuất và phân tích cú pháp JSON từ phản hồi AI một cách an toàn và chống lỗi:
     1. Trích xuất nội dung từ khối ```json ... ``` hoặc ``` ... ``` nếu có văn bản dẫn nhập.
-    2. Định vị chính xác từ cặp ngoặc nhọn { ... } ngoài cùng.
-    3. Thử parse với strict=False để bỏ qua lỗi ký tự điều khiển/xuống dòng thô trong chuỗi JSON.
-    4. Tự động loại bỏ dấu phẩy thừa (trailing commas: ,} hoặc ,]).
-    5. Xử lý chuẩn hóa ký tự xuống dòng chưa escape trong chuỗi nếu cần.
+    2. Thử parse trực tiếp toàn bộ ứng viên trước (hỗ trợ cả JSON Object lẫn JSON Array khi ảnh có >=2 hóa đơn).
+    3. Định vị thông minh cặp [...] (nếu '[' đứng trước '{') hoặc cặp {...} ngoài cùng.
+    4. Hỗ trợ strict=False, xóa dấu phẩy thừa và escape ký tự điều khiển.
+    5. Fallback bắt detected_invoice_count >= 2 bằng Regex nếu JSON mảng đa hóa đơn bị cắt cụt.
     """
     if not response_text or not str(response_text).strip():
         raise ValueError("Phản hồi từ AI trống.")
-    
+
     text = str(response_text).strip()
-    
+
     # 1. Trích xuất khối code nếu AI bọc markdown
     code_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
     candidate = code_match.group(1).strip() if code_match else text
-    
-    # 2. Định vị cặp dấu ngoặc nhọn { ... } ngoài cùng
-    first_brace = candidate.find("{")
-    last_brace = candidate.rfind("}")
-    if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
-        candidate = candidate[first_brace:last_brace + 1]
-        
-    # 3. Lần thử 1: json.loads chuẩn với strict=False (cho phép ký tự xuống dòng thô)
+
+    # 2. Thử parse trực tiếp candidate (xử lý trọn vẹn JSON Array [...] hoặc Object {...})
     try:
-        return json.loads(candidate, strict=False)
-    except Exception:
-        pass
-        
-    # 4. Lần thử 2: Loại bỏ dấu phẩy thừa trước } hoặc ]
-    try:
-        no_trailing_commas = re.sub(r",\s*([\}\]])", r"\1", candidate)
-        return json.loads(no_trailing_commas, strict=False)
+        return _coerce_to_invoice_dict(_try_parse_json(candidate))
     except Exception:
         pass
 
-    # 5. Lần thử 3: Chuẩn hóa ký tự điều khiển trong chuỗi JSON
+    # 3. Định vị thông minh [...] hoặc {...} ngoài cùng
+    first_bracket = candidate.find("[")
+    last_bracket = candidate.rfind("]")
+    first_brace = candidate.find("{")
+    last_brace = candidate.rfind("}")
+
+    sliced = candidate
+    if (
+        first_bracket != -1
+        and last_bracket > first_bracket
+        and (first_brace == -1 or first_bracket < first_brace)
+    ):
+        sliced = candidate[first_bracket:last_bracket + 1]
+    elif first_brace != -1 and last_brace > first_brace:
+        sliced = candidate[first_brace:last_brace + 1]
+
     try:
-        no_trailing_commas = re.sub(r",\s*([\}\]])", r"\1", candidate)
-        fixed_ctrl = re.sub(
-            r'[\x00-\x1f\x7f-\x9f]', 
-            lambda m: '\\n' if m.group(0) in ('\n', '\r') else ('\\t' if m.group(0) == '\t' else ''), 
-            no_trailing_commas
-        )
-        return json.loads(fixed_ctrl, strict=False)
+        return _coerce_to_invoice_dict(_try_parse_json(sliced))
     except Exception as e:
+        # 4. Fallback nếu JSON mảng bị cắt cụt nhưng đã có chỉ dấu detected_invoice_count >= 2
+        multi_match = re.search(r'"detected_invoice_count"\s*:\s*([2-9]|\d{2,})', text)
+        if multi_match:
+            return {
+                "detected_invoice_count": int(multi_match.group(1)),
+                "sub_invoices": [],
+                "items": [],
+            }
         print(f"[!] Lỗi phân tích JSON từ AI: {e}\n[!] Văn bản phản hồi thô:\n{text[:500]}")
-        raise e
+        raise json.JSONDecodeError(str(e), sliced, 0)
 
 
 def find_duplicate_invoice(
@@ -108,21 +170,24 @@ def find_duplicate_invoice(
     items: list = None,
     current_invoice_id: str = None,
     store_address: str = None,
-    invoice_type: str = None
+    invoice_type: str = None,
+    currency: str = "VND"
 ) -> Optional[dict]:
     """
     Tìm kiếm hóa đơn/chứng từ/tài liệu trùng lặp thông minh:
-    1. Lấy tất cả hóa đơn của user có cùng số tiền (khi total_amount > 0) hoặc cùng user_id.
-    2. Không phân biệt chữ hoa/thường, so khớp mờ tên quán/tiêu đề tài liệu (VD: 'AEON' vs 'AEON Glam Beautique' hoặc 'PHIẾU ĐĂNG KÝ...').
+    1. Lấy tất cả hóa đơn của user và đối chiếu số tiền theo dung sai tiền tệ (VNĐ hoặc ngoại tệ thập phân).
+    2. Không phân biệt chữ hoa/thường, so khớp mờ tên quán/tiêu đề tài liệu.
     3. So khớp ngày tháng, địa chỉ/người ký, và danh sách mặt hàng / trường thông tin chi tiết.
     4. Trả về dict hóa đơn/tài liệu trùng lặp (kể cả đang hoạt động, bản nháp, hoặc đang ở Thùng rác).
     """
     from database import client
 
+    curr_norm = normalize_currency_code(currency)
     try:
-        total_amount = float(round(float(total_amount or 0.0)))
+        total_amount = round_by_currency(float(total_amount or 0.0), curr_norm)
     except (ValueError, TypeError):
         total_amount = 0.0
+    amt_tol = 1.0 if curr_norm == "VND" else max(0.05, total_amount * 0.001)
 
     store_clean = (store_name or "").strip().lower()
     date_clean = (date or "").strip()
@@ -134,6 +199,7 @@ def find_duplicate_invoice(
         "store_name",
         "store_address",
         "date",
+        "currency",
         "total_amount",
         "invoice_type",
         "is_deleted",
@@ -141,21 +207,10 @@ def find_duplicate_invoice(
         "hasItems {... on InvoiceItem { item_name total_price }}"
     ]
 
-    if total_amount > 0:
-        where = {
-            "operator": "And",
-            "operands": [
-                {"path": ["user_id"], "operator": "Equal", "valueNumber": user_id},
-                {"path": ["total_amount"], "operator": "Equal", "valueNumber": total_amount}
-            ]
-        }
-    else:
-        where = {
-            "path": ["user_id"], "operator": "Equal", "valueNumber": user_id
-        }
+    where = {"path": ["user_id"], "operator": "Equal", "valueNumber": user_id}
 
     try:
-        res = client.query.get("Invoice", fields).with_where(where).with_limit(50).do()
+        res = client.query.get("Invoice", fields).with_where(where).with_limit(200).do()
         candidates = res.get("data", {}).get("Get", {}).get("Invoice", []) or []
         # Ưu tiên đối chiếu với chứng từ đang hoạt động (chưa xóa) và đã được xác nhận (is_submitted=True)
         candidates.sort(key=lambda c: (not c.get("is_deleted", False), bool(c.get("is_submitted", False))), reverse=True)
@@ -181,7 +236,7 @@ def find_duplicate_invoice(
         c_addr = (cand.get("store_address") or "").strip().lower()
         c_date = (cand.get("date") or "").strip()
         c_type = (cand.get("invoice_type") or "").strip()
-        c_total = float(round(float(cand.get("total_amount", 0.0) or 0.0)))
+        c_total = float(cand.get("total_amount", 0.0) or 0.0)
 
         c_items = cand.get("hasItems") or []
         c_item_names = set()
@@ -228,7 +283,7 @@ def find_duplicate_invoice(
         )
 
         # 1. Hóa đơn thương mại có số tiền > 0
-        if total_amount > 0 and c_total == total_amount:
+        if total_amount > 0 and abs(c_total - total_amount) <= amt_tol:
             # Cùng ngày + (cùng quán hoặc cùng tên món)
             if same_date and (store_overlap or has_shared_items):
                 return cand
@@ -274,41 +329,54 @@ async def extract_invoice_batch(files: List[UploadFile] = File(...), current_use
         try:
             print(f"\n[*] Đang xử lý file: {file.filename}...")
             image_bytes = await file.read()
-            ocr_text = extract_text_from_image(image_bytes)
-            
-            if not ocr_text.strip():
-                errors.append(f"{file.filename}: OCR không đọc được chữ.")
-                continue
-            
-            prompt = build_invoice_prompt(ocr_text)
+            ocr_info = extract_text_with_confidence(image_bytes)
+            ocr_for_llm = ocr_info["gated_text"] if ocr_info["gate_passed"] else ""
+            prompt = build_invoice_prompt(ocr_for_llm, include_ocr=ocr_info["gate_passed"])
             mime_type = file.content_type if file.content_type and file.content_type.startswith("image/") else "image/jpeg"
-            response_text = call_llm_with_retry(prompt, image_bytes=image_bytes, mime_type=mime_type, response_mime_type="application/json")
+            img_for_llm = ocr_info.get("preprocessed_image_bytes") or image_bytes
+            mime_for_llm = "image/jpeg" if ocr_info.get("preprocessed_image_bytes") else mime_type
+            response_text = call_llm_with_retry(prompt, image_bytes=img_for_llm, mime_type=mime_for_llm, response_mime_type="application/json")
             parsed_json = parse_llm_json_response(response_text)
             
             # Hậu xử lý & chuẩn hóa loại bỏ ảo giác
-            parsed_json = normalize_invoice_extracted_data(parsed_json, ocr_text)
+            parsed_json = normalize_invoice_extracted_data(parsed_json, ocr_for_llm)
+            if (
+                not ocr_info["raw_text"].strip()
+                and not str(parsed_json.get("store_name") or "").strip()
+                and not (parsed_json.get("items") or [])
+                and float(parsed_json.get("total_amount") or 0.0) <= 0
+            ):
+                errors.append(f"{file.filename}: Không nhận diện được nội dung trên ảnh.")
+                continue
             if detect_multiple_invoices(parsed_json):
                 errors.append(f"{file.filename}: {MULTI_INVOICE_ERROR}")
                 continue
-            if parsed_json.get("raw_text_enriched"):
-                ocr_text = parsed_json["raw_text_enriched"]
+            raw_text_final = parsed_json.get("raw_text_enriched") or ocr_info["raw_text"]
             
             new_invoice_id = f"INV_{str(uuid.uuid4())[:8].upper()}"
             file_extension = file.filename.split('.')[-1] if file.filename and '.' in file.filename else 'jpg'
             saved_image_path = f"uploads/{new_invoice_id}.{file_extension}"
 
+            inv_curr = normalize_currency_code(parsed_json.get("currency") or "VND")
+            inv_rate = float(parsed_json.get("exchange_rate") or get_rate_to_vnd(inv_curr))
+            inv_tot = float(parsed_json.get("total_amount", 0.0) or 0.0)
+            inv_tot_vnd = float(parsed_json.get("total_amount_vnd") or convert_to_vnd(inv_tot, inv_curr, inv_rate))
+
             final_data = InvoiceData(
                 invoice_id=new_invoice_id, 
-                ocr_confidence=0.95, 
-                store_name=parsed_json.get("store_name", ""),
-                store_address=parsed_json.get("store_address", ""),
-                date=parsed_json.get("date", ""),
-                invoice_type=parsed_json.get("invoice_type", "Other"),
+                ocr_confidence=round(float(ocr_info["mean_confidence"] or 0.0), 4), 
+                store_name=str(parsed_json.get("store_name") or "").strip(),
+                store_address=str(parsed_json.get("store_address") or "").strip(),
+                date=str(parsed_json.get("date") or "").strip(),
+                invoice_type=str(parsed_json.get("invoice_type") or "Other").strip(),
+                currency=inv_curr,
+                exchange_rate=inv_rate,
+                total_amount_vnd=inv_tot_vnd,
                 subtotal=float(parsed_json.get("subtotal", 0.0) or 0.0),
-                total_amount=float(parsed_json.get("total_amount", 0.0) or 0.0),
+                total_amount=inv_tot,
                 tax_amount=float(parsed_json.get("tax_amount", 0.0) or 0.0),
-                items=parsed_json.get("items", []),
-                raw_text=ocr_text,
+                items=parsed_json.get("items") or [],
+                raw_text=str(raw_text_final or ""),
                 image_path=saved_image_path,
                 is_submitted=True
             )
@@ -321,7 +389,8 @@ async def extract_invoice_batch(files: List[UploadFile] = File(...), current_use
                 date=final_data.date,
                 items=final_data.items,
                 store_address=final_data.store_address,
-                invoice_type=final_data.invoice_type
+                invoice_type=final_data.invoice_type,
+                currency=final_data.currency,
             )
             if dup:
                 dup_id = dup.get("invoice_id", "")
@@ -379,6 +448,12 @@ async def get_invoices(
 
 class BatchInvoiceIdsRequest(BaseModel):
     invoice_ids: List[str]
+
+
+@router.get("/api/currencies", tags=["Currency"], summary="Lấy danh sách đơn vị tiền tệ và tỷ giá quy đổi sang VNĐ")
+async def get_supported_currencies_api(refresh: bool = False):
+    """Trả về danh sách 34 đồng tiền quốc tế & khu vực cùng tỷ giá quy đổi VNĐ hiện hành."""
+    return {"status": 200, "message": "Thành công", "data": list_currencies_payload(force_refresh=refresh)}
 
 
 @router.get("/api/invoices/trash", tags=["Invoice CRUD"], summary="Lấy danh sách thùng rác")
@@ -445,7 +520,7 @@ async def export_invoices_api(
         
     df = pd.DataFrame(data)
     
-    columns_to_keep = ["invoice_id", "store_name", "date", "total_amount"]
+    columns_to_keep = ["invoice_id", "store_name", "date", "currency", "total_amount", "exchange_rate", "total_amount_vnd"]
     df = df[[c for c in columns_to_keep if c in df.columns]]
     
     stream = io.StringIO()
@@ -502,15 +577,40 @@ async def update_invoice_api(invoice_id: str, updated_data: InvoiceData, current
     """
     existing = get_invoice_by_id(invoice_id, user_id=current_user["id"])
 
-    # Làm tròn tiền tệ VNĐ tự động để không bắt user phải làm tròn tay
-    updated_data.total_amount = float(round(float(updated_data.total_amount or 0.0)))
-    if updated_data.tax_amount is not None:
-        updated_data.tax_amount = float(round(float(updated_data.tax_amount or 0.0)))
-    elif existing and existing.get("tax_amount"):
-        updated_data.tax_amount = float(round(float(existing.get("tax_amount") or 0.0)))
-    else:
+    updated_data.store_name = str(updated_data.store_name or "").strip()
+    updated_data.store_address = str(updated_data.store_address or "").strip()
+    updated_data.date = str(updated_data.date or "").strip()
+    updated_data.raw_text = str(updated_data.raw_text or "")
+
+    # Chuẩn hóa tiền tệ, bảo toàn phần thập phân ngoại tệ & tự động quy đổi VNĐ
+    is_doc_form = str(updated_data.invoice_type or "").strip() == "Document/Form"
+    if is_doc_form:
+        curr = "VND"
+        rate = 1.0
+        updated_data.total_amount = 0.0
         updated_data.tax_amount = 0.0
-    updated_data.subtotal = float(round(max(0.0, updated_data.total_amount - updated_data.tax_amount)))
+        updated_data.subtotal = 0.0
+        updated_data.total_amount_vnd = 0.0
+    else:
+        curr = normalize_currency_code(updated_data.currency or (existing or {}).get("currency") or "VND")
+        try:
+            req_rate = float(updated_data.exchange_rate or 0.0)
+        except (ValueError, TypeError):
+            req_rate = 0.0
+        rate = 1.0 if curr == "VND" else (req_rate if req_rate > 1.0 else get_rate_to_vnd(curr))
+
+        updated_data.total_amount = round_by_currency(updated_data.total_amount or 0.0, curr)
+        if updated_data.tax_amount is not None:
+            updated_data.tax_amount = round_by_currency(updated_data.tax_amount or 0.0, curr)
+        elif existing and existing.get("tax_amount"):
+            updated_data.tax_amount = round_by_currency(existing.get("tax_amount") or 0.0, curr)
+        else:
+            updated_data.tax_amount = 0.0
+        updated_data.subtotal = round_by_currency(max(0.0, updated_data.total_amount - updated_data.tax_amount), curr)
+        updated_data.total_amount_vnd = convert_to_vnd(updated_data.total_amount, curr, rate)
+
+    updated_data.currency = curr
+    updated_data.exchange_rate = float(rate)
 
     # Kiểm tra trùng lặp với hóa đơn ĐÃ XÁC NHẬN khác khi submit lần đầu
     if not (existing and existing.get("is_submitted") is True):
@@ -522,7 +622,8 @@ async def update_invoice_api(invoice_id: str, updated_data: InvoiceData, current
             items=updated_data.items,
             current_invoice_id=invoice_id,
             store_address=updated_data.store_address,
-            invoice_type=updated_data.invoice_type
+            invoice_type=updated_data.invoice_type,
+            currency=updated_data.currency,
         )
         if dup and (dup.get("is_submitted") is True or not dup.get("is_deleted")):
             dup_id = dup.get("invoice_id", "")
@@ -581,43 +682,56 @@ async def analyze_single_invoice(
     try:
         print(f"\n[*] Đang phân tích hóa đơn cho user: {current_user['username']}...")
         image_bytes = await file.read()
-        ocr_text = extract_text_from_image(image_bytes)
-        
-        if not ocr_text.strip():
-            raise HTTPException(status_code=422, detail="Không nhận diện được chữ trên ảnh. Vui lòng chụp lại rõ hơn.")
-        
-        prompt = build_invoice_prompt(ocr_text)
+        ocr_info = extract_text_with_confidence(image_bytes)
+        ocr_for_llm = ocr_info["gated_text"] if ocr_info["gate_passed"] else ""
+        prompt = build_invoice_prompt(ocr_for_llm, include_ocr=ocr_info["gate_passed"])
         mime_type = file.content_type if file.content_type and file.content_type.startswith("image/") else "image/jpeg"
-        response_text = call_llm_with_retry(prompt, image_bytes=image_bytes, mime_type=mime_type, response_mime_type="application/json")
+        img_for_llm = ocr_info.get("preprocessed_image_bytes") or image_bytes
+        mime_for_llm = "image/jpeg" if ocr_info.get("preprocessed_image_bytes") else mime_type
+        response_text = call_llm_with_retry(prompt, image_bytes=img_for_llm, mime_type=mime_for_llm, response_mime_type="application/json")
         parsed_json = parse_llm_json_response(response_text)
         
         # Áp dụng hậu xử lý & chuẩn hóa loại bỏ hoàn toàn ảo giác
-        parsed_json = normalize_invoice_extracted_data(parsed_json, ocr_text)
+        parsed_json = normalize_invoice_extracted_data(parsed_json, ocr_for_llm)
+        if (
+            not ocr_info["raw_text"].strip()
+            and not str(parsed_json.get("store_name") or "").strip()
+            and not (parsed_json.get("items") or [])
+            and float(parsed_json.get("total_amount") or 0.0) <= 0
+        ):
+            raise HTTPException(status_code=422, detail="Không nhận diện được chữ trên ảnh. Vui lòng chụp lại rõ hơn.")
 
         # Chặn ngay nếu 1 bức ảnh chứa từ 2 hóa đơn trở lên (KHÔNG lưu vào DB)
         if detect_multiple_invoices(parsed_json):
             print(f"[!] Phát hiện {parsed_json.get('detected_invoice_count')} chứng từ trong 1 ảnh -> yêu cầu cắt ảnh.")
             raise HTTPException(status_code=400, detail=MULTI_INVOICE_ERROR)
 
-        if parsed_json.get("raw_text_enriched"):
-            ocr_text = parsed_json["raw_text_enriched"]
+        raw_text_final = parsed_json.get("raw_text_enriched") or ocr_info["raw_text"]
 
         new_invoice_id = f"INV_{str(uuid.uuid4())[:8].upper()}"
         file_extension = file.filename.split('.')[-1] if file.filename and '.' in file.filename else 'jpg'
         saved_image_path = f"uploads/{new_invoice_id}.{file_extension}"
 
+        inv_curr = normalize_currency_code(parsed_json.get("currency") or "VND")
+        inv_rate = float(parsed_json.get("exchange_rate") or get_rate_to_vnd(inv_curr))
+        inv_tot = float(parsed_json.get("total_amount", 0.0) or 0.0)
+        inv_tot_vnd = float(parsed_json.get("total_amount_vnd") or convert_to_vnd(inv_tot, inv_curr, inv_rate))
+
         final_data = InvoiceData(
             invoice_id=new_invoice_id,
-            ocr_confidence=0.95,
-            store_name=parsed_json.get("store_name", ""),
-            store_address=parsed_json.get("store_address", ""),
-            date=parsed_json.get("date", ""),
-            invoice_type=parsed_json.get("invoice_type", "Other"),
+            ocr_confidence=round(float(ocr_info["mean_confidence"] or 0.0), 4),
+            store_name=str(parsed_json.get("store_name") or "").strip(),
+            store_address=str(parsed_json.get("store_address") or "").strip(),
+            date=str(parsed_json.get("date") or "").strip(),
+            invoice_type=str(parsed_json.get("invoice_type") or "Other").strip(),
+            currency=inv_curr,
+            exchange_rate=inv_rate,
+            total_amount_vnd=inv_tot_vnd,
             subtotal=float(parsed_json.get("subtotal", 0.0) or 0.0),
-            total_amount=float(parsed_json.get("total_amount", 0.0) or 0.0),
+            total_amount=inv_tot,
             tax_amount=float(parsed_json.get("tax_amount", 0.0) or 0.0),
-            items=parsed_json.get("items", []),
-            raw_text=ocr_text,
+            items=parsed_json.get("items") or [],
+            raw_text=str(raw_text_final or ""),
             image_path=saved_image_path,
             is_submitted=False
         )
@@ -630,7 +744,8 @@ async def analyze_single_invoice(
             date=final_data.date,
             items=final_data.items,
             store_address=final_data.store_address,
-            invoice_type=final_data.invoice_type
+            invoice_type=final_data.invoice_type,
+            currency=final_data.currency,
         )
         if dup:
             dup_id = dup.get("invoice_id", "")
@@ -654,9 +769,10 @@ async def analyze_single_invoice(
                         f"(Trùng tiêu đề '{c_store}', ngày {c_date} - Mã: {dup_id})"
                     )
                 else:
+                    amt_display = format_amount_with_vnd(final_data.total_amount, final_data.currency, final_data.exchange_rate)
                     dup_msg = (
                         f"Hóa đơn này đã tồn tại rồi!{status_suffix} "
-                        f"(Trùng tên quán '{c_store}', ngày {c_date}, số tiền {final_data.total_amount:,.0f}đ - Mã: {dup_id})"
+                        f"(Trùng tên quán '{c_store}', ngày {c_date}, số tiền {amt_display} - Mã: {dup_id})"
                     )
                 print(f"[!] Phát hiện trùng lặp: {dup_msg}")
                 raise HTTPException(status_code=400, detail=dup_msg)

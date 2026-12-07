@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getInvoices } from '../services/api';
+import { getInvoiceVndAmount, formatInvoiceAmountWithVnd } from '../utils/currency';
 import { Line } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -174,7 +175,7 @@ export default function Dashboard() {
         const tm = raw.match(/(\d{1,2}):(\d{2})/);
         const bucket = tm ? Math.min(5, Math.floor(Number(tm[1]) / 4)) : (idx % 4) + 1;
         counts[bucket] += 1;
-        amounts[bucket] += Number(inv.total_amount) || 0;
+        amounts[bucket] += getInvoiceVndAmount(inv);
       });
     } else if (period === 'week') {
       labels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -183,7 +184,7 @@ export default function Dashboard() {
       matched.forEach(({ inv, dt }) => {
         const idx = (dt.getDay() + 6) % 7;
         counts[idx] += 1;
-        amounts[idx] += Number(inv.total_amount) || 0;
+        amounts[idx] += getInvoiceVndAmount(inv);
       });
     } else if (period === 'month') {
       const daysInMonth = end.getDate();
@@ -193,7 +194,7 @@ export default function Dashboard() {
       matched.forEach(({ inv, dt }) => {
         const idx = dt.getDate() - 1;
         counts[idx] += 1;
-        amounts[idx] += Number(inv.total_amount) || 0;
+        amounts[idx] += getInvoiceVndAmount(inv);
       });
     } else {
       labels = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
@@ -202,7 +203,7 @@ export default function Dashboard() {
       matched.forEach(({ inv, dt }) => {
         const idx = dt.getMonth();
         counts[idx] += 1;
-        amounts[idx] += Number(inv.total_amount) || 0;
+        amounts[idx] += getInvoiceVndAmount(inv);
       });
     }
 
@@ -217,20 +218,20 @@ export default function Dashboard() {
     const docCount = matchedDocs.length;
     const totalCount = matched.length;
 
-    // Tổng chi tiêu: CHỈ tính từ các hóa đơn mua sắm (không tính tài liệu 0đ)
+    // Tổng chi tiêu (đã quy đổi đồng bộ sang VNĐ): CHỈ tính từ các hóa đơn mua sắm (không tính tài liệu 0đ)
     const invoiceAmount = matchedInvoices.reduce(
-      (sum, { inv }) => sum + (Number(inv.total_amount) || 0),
+      (sum, { inv }) => sum + getInvoiceVndAmount(inv),
       0
     );
 
     // Mức chi tiêu trung bình: chỉ chia cho số lượng HÓA ĐƠN MUA HÀNG
     const avgAmount = invoiceCount > 0 ? Math.round(invoiceAmount / invoiceCount) : 0;
 
-    // Hóa đơn cao nhất: TUYỆT ĐỐI CHỈ LẤY HÓA ĐƠN MUA HÀNG (có số tiền > 0 và invoice_type != 'Document/Form')
+    // Hóa đơn cao nhất (theo giá trị quy đổi VNĐ): TUYỆT ĐỐI CHỈ LẤY HÓA ĐƠN MUA HÀNG
     let highestInv = null;
     for (const { inv } of matchedInvoices) {
-      const val = Number(inv.total_amount) || 0;
-      if (val > 0 && (!highestInv || val > (Number(highestInv.total_amount) || 0))) {
+      const val = getInvoiceVndAmount(inv);
+      if (val > 0 && (!highestInv || val > getInvoiceVndAmount(highestInv))) {
         highestInv = inv;
       }
     }
@@ -239,8 +240,8 @@ export default function Dashboard() {
     let highestOverallInv = null;
     for (const inv of invoices) {
       if (inv.invoice_type !== 'Document/Form') {
-        const val = Number(inv.total_amount) || 0;
-        if (val > 0 && (!highestOverallInv || val > (Number(highestOverallInv.total_amount) || 0))) {
+        const val = getInvoiceVndAmount(inv);
+        if (val > 0 && (!highestOverallInv || val > getInvoiceVndAmount(highestOverallInv))) {
           highestOverallInv = inv;
         }
       }
@@ -547,16 +548,16 @@ export default function Dashboard() {
           </div>
           <div className="kpi-stat-value">
             {periodInfo.highestInv
-              ? formatCurrency(periodInfo.highestInv.total_amount)
+              ? formatCurrency(getInvoiceVndAmount(periodInfo.highestInv))
               : '0 đ'}
           </div>
           <div
             className="kpi-stat-sub"
             title={
               periodInfo.highestInv
-                ? `${periodInfo.highestInv.store_name} (Kỷ lục toàn hệ thống: ${formatCurrency(periodInfo.highestOverallInv?.total_amount || 0)} - ${periodInfo.highestOverallInv?.store_name})`
+                ? `${periodInfo.highestInv.store_name} (${formatInvoiceAmountWithVnd(periodInfo.highestInv)})`
                 : periodInfo.highestOverallInv
-                ? `Kỷ lục toàn hệ thống: ${formatCurrency(periodInfo.highestOverallInv.total_amount)} (${periodInfo.highestOverallInv.store_name})`
+                ? `Kỷ lục toàn hệ thống: ${formatInvoiceAmountWithVnd(periodInfo.highestOverallInv)} (${periodInfo.highestOverallInv.store_name})`
                 : 'Chưa có hóa đơn mua sắm'
             }
           >
@@ -566,7 +567,7 @@ export default function Dashboard() {
                 {periodInfo.highestOverallInv &&
                   periodInfo.highestOverallInv.invoice_id !== periodInfo.highestInv.invoice_id && (
                     <span style={{ display: 'block', fontSize: '11.5px', color: '#d97706', marginTop: '2px', fontWeight: 600 }}>
-                      Kỷ lục: {formatCurrency(periodInfo.highestOverallInv.total_amount)} ({periodInfo.highestOverallInv.store_name})
+                      Kỷ lục: {formatCurrency(getInvoiceVndAmount(periodInfo.highestOverallInv))} ({periodInfo.highestOverallInv.store_name})
                     </span>
                   )}
               </>
@@ -575,7 +576,7 @@ export default function Dashboard() {
                 <span>Chưa có hóa đơn trong {periodInfo.label.toLowerCase()}</span>
                 {periodInfo.highestOverallInv && (
                   <span style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Kỷ lục: {formatCurrency(periodInfo.highestOverallInv.total_amount)} ({periodInfo.highestOverallInv.store_name})
+                    Kỷ lục: {formatCurrency(getInvoiceVndAmount(periodInfo.highestOverallInv))} ({periodInfo.highestOverallInv.store_name})
                   </span>
                 )}
               </>
@@ -724,7 +725,7 @@ export default function Dashboard() {
                 >
                   {isDoc
                     ? (itemCount > 0 ? `${itemCount} trường` : 'Tài liệu / Biểu mẫu')
-                    : formatCurrency(inv.total_amount)}
+                    : formatInvoiceAmountWithVnd(inv)}
                 </div>
                 <span className="invoice-item-arrow" style={{ display: 'inline-flex' }}>
                   <ChevronRight size={18} strokeWidth={1.75} />

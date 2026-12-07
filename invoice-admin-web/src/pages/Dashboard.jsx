@@ -5,74 +5,52 @@ import axiosClient from '../api/axiosClient';
 import { User, Lock, ReceiptText, MessageCircleQuestion } from 'lucide-react';
 import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
-const mockChartData = [
-  { name: 'Tháng 4', users: 800 },
-  { name: 'Tháng 5', users: 950 },
-  { name: 'Tháng 6', users: 1100 },
-  { name: 'Tháng 7', users: 1150 },
-  { name: 'Tháng 8', users: 1250 },
-  { name: 'Tháng 9', users: 1176 },
-];
-
 export default function Dashboard() {
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalInvoices: 0,
     totalRagQueries: 0,
-    totalReports: 0
+    totalReports: 0,
+    unresolvedReports: 0
   });
   
   const [lockedCount, setLockedCount] = useState(0);
   const [recentUsers, setRecentUsers] = useState([]);
+  const [userGrowthChart, setUserGrowthChart] = useState([]);
 
   useEffect(() => {
-    // Fetch users for recent activity
     axiosClient.get('/admin/users')
       .then(res => {
-        if(res.data.status === 200) {
-          const users = res.data.data;
-          setRecentUsers(users.slice(0, 4)); // Get 4 most recent (already sorted DESC by backend)
+        if (res.data.status === 200) {
+          const users = res.data.data || [];
+          setRecentUsers(users.slice(0, 4));
+          setLockedCount(users.filter(u => u.is_locked).length);
         }
       })
       .catch(err => console.error(err));
-  }, []);
 
-  useEffect(() => {
-    // Fetch stats
     axiosClient.get('/admin/statistics')
       .then(res => {
-        if(res.data.status === 200) {
+        if (res.data.status === 200) {
+          const d = res.data.data || {};
           setStats({
-            totalUsers: res.data.data.total_users || 0,
-            totalInvoices: res.data.data.total_invoices || 0,
-            totalRagQueries: res.data.data.total_chats || 0,
-            totalReports: res.data.data.total_reports || 0
+            totalUsers: d.total_users || 0,
+            totalInvoices: d.total_invoices || 0,
+            totalRagQueries: d.total_chats || 0,
+            totalReports: d.total_reports || 0,
+            unresolvedReports: d.unresolved_reports ?? d.total_reports ?? 0
           });
-        }
-      })
-      .catch(err => console.error(err));
-      
-    // Fetch users to count locked
-    axiosClient.get('/admin/users')
-      .then(res => {
-        if(res.data.status === 200) {
-          const users = res.data.data;
-          const locked = users.filter(u => u.is_locked).length;
-          setLockedCount(locked);
+          if (Array.isArray(d.user_growth_chart) && d.user_growth_chart.length > 0) {
+            setUserGrowthChart(d.user_growth_chart);
+          }
         }
       })
       .catch(err => console.error(err));
   }, []);
 
-  
-  // Generate mock chart data using real user total for the current month
-  const dynamicChartData = [
-    { name: 'Tháng 5', users: Math.floor(stats.totalUsers * 0.4) },
-    { name: 'Tháng 6', users: Math.floor(stats.totalUsers * 0.6) },
-    { name: 'Tháng 7', users: Math.floor(stats.totalUsers * 0.7) },
-    { name: 'Tháng 8', users: Math.floor(stats.totalUsers * 0.9) },
-    { name: 'Tháng 9', users: stats.totalUsers },
-  ];
+  const dynamicChartData = userGrowthChart.length > 0
+    ? userGrowthChart
+    : [{ name: 'Hiện tại', users: stats.totalUsers }];
 
   return (
     <div className="animate-fade-in">
@@ -104,7 +82,7 @@ export default function Dashboard() {
         <StatCard 
           icon={<MessageCircleQuestion color="#4F46E5" />} 
           title="Lỗi chưa xử lý" 
-          value={stats.totalReports} 
+          value={stats.unresolvedReports} 
           trend="Số liệu thực tế" 
           trendColor="var(--warning)" 
         />

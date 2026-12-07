@@ -12,6 +12,16 @@ import {
   deleteAllChatHistory,
 } from '../services/api';
 import {
+  detectClientCurrency,
+  getInvoiceExchangeRate,
+  getInvoiceVndAmount,
+  isForeignCurrency,
+  convertToVnd,
+  formatMoney,
+  formatVND,
+  formatInvoiceAmountWithVnd,
+} from '../utils/currency';
+import {
   Sparkles,
   Bot,
   User,
@@ -35,6 +45,7 @@ import {
   CheckCircle2,
   MessageSquare,
   AlertTriangle,
+  Flag,
 } from 'lucide-react';
 
 export default function AIChat() {
@@ -375,7 +386,7 @@ export default function AIChat() {
       ];
 
   const receiptImgUrl = getImageUrl(selectedDetail?.image_path, selectedDetail?.invoice_id || currentInvoiceId);
-  const totalSpendAll = invoices.reduce((acc, inv) => acc + (Number(inv.total_amount) || 0), 0);
+  const totalSpendAll = invoices.reduce((acc, inv) => acc + getInvoiceVndAmount(inv), 0);
 
   return (
     <div className="chat-layout-container ai-split-page">
@@ -397,6 +408,30 @@ export default function AIChat() {
         </div>
 
         <div className="chat-header-actions">
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              const scopeKey = currentInvoiceId || 'GLOBAL';
+              const foundInv = invoices.find((i) => i.invoice_id === currentInvoiceId);
+              const sName =
+                scopeKey === 'GLOBAL'
+                  ? 'Hỏi đáp Tổng quát (Tất cả chứng từ)'
+                  : `Hội thoại: ${foundInv?.store_name || currentStoreName || scopeKey}`;
+              navigate('/report', {
+                state: {
+                  targetType: 'chat',
+                  sessionId: scopeKey,
+                  sessionName: sName,
+                },
+              });
+            }}
+            title="Báo cáo lỗi cuộc trò chuyện AI này"
+          >
+            <Flag size={15} strokeWidth={1.75} />
+            Báo lỗi
+          </button>
+
           <button
             type="button"
             className="btn btn-outline btn-sm"
@@ -446,7 +481,7 @@ export default function AIChat() {
                   {inv.store_name || 'Cửa hàng'} — {inv.date || 'N/A'} (
                   {inv.invoice_type === 'Document/Form'
                     ? 'Tài liệu / Biểu mẫu'
-                    : `${Number(inv.total_amount || 0).toLocaleString('vi-VN')} đ`})
+                    : formatInvoiceAmountWithVnd(inv)})
                 </option>
               ))}
             </select>
@@ -581,7 +616,7 @@ export default function AIChat() {
                     <strong className="ai-sum-val highlight">
                       {isSelectedDocForm
                         ? 'Biểu mẫu (FUNSD)'
-                        : formatCurrency(selectedDetail.total_amount)}
+                        : formatInvoiceAmountWithVnd(selectedDetail)}
                     </strong>
                   </div>
                   <div className="ai-summary-item">
@@ -593,7 +628,13 @@ export default function AIChat() {
                       {isSelectedDocForm
                         ? `${(selectedDetail.items || []).length} trường`
                         : selectedDetail.tax_amount
-                        ? formatCurrency(selectedDetail.tax_amount)
+                        ? (() => {
+                            const c = detectClientCurrency(selectedDetail);
+                            const r = getInvoiceExchangeRate(selectedDetail);
+                            return isForeignCurrency(c)
+                              ? `${formatMoney(selectedDetail.tax_amount, c)} (≈ ${formatVND(convertToVnd(selectedDetail.tax_amount, c, r))})`
+                              : formatVND(selectedDetail.tax_amount);
+                          })()
                         : 'Đã gồm / 0 đ'}
                     </strong>
                   </div>
@@ -654,7 +695,7 @@ export default function AIChat() {
                       <span className="ai-pick-amount">
                         {inv.invoice_type === 'Document/Form'
                           ? 'Tài liệu / Biểu mẫu'
-                          : formatCurrency(inv.total_amount)}
+                          : formatInvoiceAmountWithVnd(inv)}
                       </span>
                     </button>
                   ))

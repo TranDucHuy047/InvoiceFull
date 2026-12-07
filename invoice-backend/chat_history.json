@@ -192,6 +192,94 @@
       {
         "role": "bot",
         "content": "Vì lý do bảo mật và bảo vệ quyền riêng tư dữ liệu, bạn chỉ có thể tra cứu hóa đơn và chi tiêu của chính tài khoản của bạn (huy123). Hệ thống không hỗ trợ xem hoặc tra cứu thông tin của tài khoản khác ('tien123')."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.838đ** cho các hóa đơn của mình. Hóa đơn lớn nhất là hóa đơn tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền trên toàn hệ thống và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.839đ** cho các hóa đơn của mình. Hóa đơn có tổng tiền lớn nhất là tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng số tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền trên toàn hệ thống và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.839đ** cho các hóa đơn của mình. Hóa đơn có tổng tiền lớn nhất là tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng số tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền trên toàn hệ thống và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.839đ** cho các hóa đơn trên toàn hệ thống. Hóa đơn có tổng tiền lớn nhất là tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng số tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền trên toàn hệ thống và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.839đ** cho các hóa đơn trên toàn hệ thống. Hóa đơn có tổng tiền lớn nhất là tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng số tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tôi đã chi tổng cộng bao nhiêu tiền trên toàn hệ thống và hóa đơn nào lớn nhất?"
+      },
+      {
+        "role": "bot",
+        "content": "Bạn đã chi tổng cộng **417.839đ** cho các hóa đơn trên toàn hệ thống. Hóa đơn có tổng tiền lớn nhất là tại **Big C Thăng Long** vào ngày **23/02/2019** với tổng số tiền là **236.700đ**."
+      },
+      {
+        "role": "user",
+        "content": "Tổng chi tiêu toàn hệ thống của tôi hiện tại là bao nhiêu tiền?"
+      },
+      {
+        "role": "bot",
+        "content": "Tổng chi tiêu tích lũy của bạn trên toàn hệ thống hiện tại là **418.275đ**."
+      },
+      {
+        "role": "user",
+        "content": "bây giờ hóa đơn nào nhiều tiền nhất"
+      },
+      {
+        "role": "bot",
+        "content": "Hóa đơn có giá trị lớn nhất trong hệ thống của bạn là tại **PERNIAGAAN ZHENG HUI** vào ngày **09/02/2018** với tổng số tiền là **2.743.953đ** (tương đương RM 436.00)."
+      },
+      {
+        "role": "user",
+        "content": "tôi đã mua bao nhiêu ly cà phê"
+      },
+      {
+        "role": "bot",
+        "content": "Dựa trên dữ liệu hóa đơn của bạn, hệ thống không tìm thấy thông tin về việc bạn đã mua ly cà phê nào."
+      },
+      {
+        "role": "user",
+        "content": "tôi đã mua bao nhiêu món ăn, và thức uống"
+      },
+      {
+        "role": "bot",
+        "content": "Dựa trên dữ liệu hóa đơn của bạn, bạn đã mua tổng cộng **24 món ăn** và **12 món thức uống**."
+      },
+      {
+        "role": "user",
+        "content": "cho biết  của tất cả giá tiền của từng hóa đơn"
+      },
+      {
+        "role": "bot",
+        "content": "Dưới đây là tổng tiền của từng hóa đơn trong hệ thống của bạn:\n- **PERNIAGAAN ZHENG HUI** (ngày 09/02/2018): **2.715.970đ** (RM 436.00)\n- **LIGHTROOM GALLERY SDN BHD** (ngày 20/11/2017): **1.754.619đ** (RM 278.80)\n- **Big C Thăng Long** (ngày 23/02/2019): **236.700đ**\n- **Phúc Long** (ngày 07/04/2024): **60.000đ**\n- **Highlands Coffee** (ngày 10/09/2026): **55.000đ**\n- **Glam Beautique** (ngày 07/09/2026): **44.100đ**\n- **Gerbang Alaf Restaurants Sdn Bhd** (ngày 18/01/2018): **242.942đ** (RM 39.00)\n- **AEON** (ngày 07/09/2026): **22.000đ**\n*(Lưu ý: Tài liệu \"PHIẾU ĐĂNG KÝ ĐỀ TÀI KHÓA LUẬN TỐT NGHIỆP\" là biểu mẫu, không phải hóa đơn mua hàng nên không có giá trị tiền tệ).*"
       }
     ],
     "INV_51123E66": [
@@ -524,6 +612,76 @@
       {
         "role": "bot",
         "content": "Dựa trên thông tin hóa đơn được cung cấp, không có dữ liệu về tên khách hàng, địa chỉ người mua hoặc số thẻ thành viên. Hóa đơn chỉ ghi nhận thông tin của cửa hàng (Big C Thăng Long, 222 Trần Duy Hưng, Cầu Giấy, Hà Nội)."
+      },
+      {
+        "role": "user",
+        "content": "Tổng tiền và các mặt hàng trên hóa đơn này là gì?"
+      },
+      {
+        "role": "bot",
+        "content": "**Tổng tiền** hóa đơn là **236.700đ**. Danh sách các mặt hàng bao gồm:\n- **BANH XOP RICHEESE**: 2 phần (tổng 12.800đ)\n- **PHO BO AL GOI 65GR**: 1 phần (5.100đ)\n- **KEO XOP CHUOI 85GR**: 1 phần (5.000đ)\n- **BANH QUE KEM DAU C**: 1 phần (11.100đ)\n- **PHO BO AL GOI 65GR**: 1 phần (5.100đ)\n- **SCU YO-MOST 170ML**: 1 phần (24.100đ)\n- **SCU YO-MOST 170ML**: 1 phần (24.100đ)\n- **MI LY HANDY HAO HA**: 1 phần (7.500đ)\n- **BANH QUE KEM DAU C**: 1 phần (11.100đ)\n- **SCL M&M D.PHONG GO**: 1 phần (37.500đ)\n- **KEO CHEW NHO 105GR**: 1 phần (6.800đ)\n- **BANH QUE VANI TRAN**: 1 phần (5.600đ)\n- **MI LY HANDY HAO HA**: 1 phần (7.500đ)\n- **XXTT BOOM BOOM HEO**: 1 phần (7.200đ)\n- **XXTT BOOM BOOM HEO**: 1 phần (7.200đ)\n- **BANH XOP RICHEESE**: 2 phần (tổng 12.800đ)\n- **XXTT 3 BONG MAI HE**: 3 phần (tổng 27.000đ)\n- **BANH SNACK QUE AKI**: 1 phần (19.200đ)"
+      },
+      {
+        "role": "user",
+        "content": "Điểm thưởng thành viên VIP hoặc mã giảm giá sinh nhật trên hóa đơn này là bao nhiêu?"
+      },
+      {
+        "role": "bot",
+        "content": "Trên tài liệu này không ghi nhận thông tin về điểm thưởng thành viên VIP hay mã giảm giá sinh nhật."
+      }
+    ],
+    "INV_D235DD1C": [
+      {
+        "role": "user",
+        "content": "Họ tên sinh viên, mã số sinh viên và giảng viên hướng dẫn trong phiếu đăng ký này là ai?"
+      },
+      {
+        "role": "bot",
+        "content": "Sinh viên thực hiện là **Trần Đức Huy**, có mã số sinh viên là **22520471** và giảng viên hướng dẫn là **TS. Nguyễn Thị Hồng Loan**."
+      }
+    ],
+    "INV_E057A4DA": [
+      {
+        "role": "user",
+        "content": "Hóa đơn này có tổng tiền là bao nhiêu và cửa hàng tên gì?"
+      },
+      {
+        "role": "bot",
+        "content": "Hóa đơn này có tổng tiền là **436đ** và tên cửa hàng là **PERNIAGAAN ZHENG HUI**."
+      }
+    ],
+    "INV_B519D237": [
+      {
+        "role": "user",
+        "content": "hóa đơn này được mua ở đâu"
+      },
+      {
+        "role": "bot",
+        "content": "Hóa đơn này được mua tại cửa hàng **LIGHTROOM GALLERY SDN BHD**, có địa chỉ tại **No: 28, JALAN ASTANA 1C, BANDAR BUKIT RAJA, 41050 KLANG SELANGOR D. E, MALAYSIA**."
+      },
+      {
+        "role": "user",
+        "content": "tại quốc gia nào"
+      },
+      {
+        "role": "bot",
+        "content": "Hóa đơn này được phát hành tại quốc gia **Malaysia**."
+      },
+      {
+        "role": "user",
+        "content": "có thuế không"
+      },
+      {
+        "role": "bot",
+        "content": "Có, hóa đơn này có tính thuế GTGT (GST) với mức thuế suất **6%**, tương ứng với số tiền thuế là **RM 15.78** (≈ 99.311đ)."
+      },
+      {
+        "role": "user",
+        "content": "có bao nhiêu món hàng"
+      },
+      {
+        "role": "bot",
+        "content": "Tổng số lượng đơn vị hàng hóa trên hóa đơn là **5 món**."
       }
     ]
   },
@@ -648,6 +806,66 @@
       {
         "role": "bot",
         "content": "Trên tài liệu này không ghi nhận thông tin về điểm số khóa luận tốt nghiệp hay số tiền lệ phí."
+      },
+      {
+        "role": "user",
+        "content": "Điểm số khóa luận tốt nghiệp hoặc số tiền lệ phí ghi trên phiếu đăng ký này là bao nhiêu?"
+      },
+      {
+        "role": "bot",
+        "content": "Trên tài liệu này không ghi nhận thông tin về điểm số khóa luận tốt nghiệp hay số tiền lệ phí."
+      }
+    ],
+    "INV_C962CD68": [
+      {
+        "role": "user",
+        "content": "Biên lai này được in vào ngày nào"
+      },
+      {
+        "role": "bot",
+        "content": "Biên lai này được lập vào ngày **14/12/2026**."
+      },
+      {
+        "role": "user",
+        "content": "số tiền thu là bao nhiêu"
+      },
+      {
+        "role": "bot",
+        "content": "Số tiền thu trên biên lai là **9.431.000 đồng**."
+      }
+    ],
+    "INV_0AAB9110": [
+      {
+        "role": "user",
+        "content": "hóa đơn này được mua ở cửa hàng nào"
+      },
+      {
+        "role": "bot",
+        "content": "Hóa đơn này được mua tại cửa hàng **HIGHLANDS COFFEE**, địa chỉ **49-57 Le Trong Tan, Son Ky Ward, Tan Phu**."
+      },
+      {
+        "role": "user",
+        "content": "và có phí thuế gì không"
+      },
+      {
+        "role": "bot",
+        "content": "Trên hóa đơn này, tiền thuế GTGT/VAT là **0đ**."
+      },
+      {
+        "role": "user",
+        "content": "có bao nhiêu món"
+      },
+      {
+        "role": "bot",
+        "content": "Tổng số lượng hàng hóa trên hóa đơn là **1 món**."
+      },
+      {
+        "role": "user",
+        "content": "tại sao có 2 mã QR"
+      },
+      {
+        "role": "bot",
+        "content": "Trên tài liệu này không ghi nhận thông tin giải thích lý do tại sao có 2 mã QR."
       }
     ]
   }

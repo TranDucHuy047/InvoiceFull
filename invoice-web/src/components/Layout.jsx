@@ -32,7 +32,7 @@ export default function Layout() {
       </main>
 
       {/* Nút Hỏi AI cố định (Fixed Viewport) đặt ngoài page-anim-enter để luôn hiển thị khi cuộn trang */}
-      {location.pathname !== '/ai-chat' && (
+      {!['/ai-chat', '/scan'].includes(location.pathname) && (
         <button
           type="button"
           className="ai-fab"

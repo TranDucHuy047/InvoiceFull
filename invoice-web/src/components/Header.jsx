@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getInvoices, getTrashInvoices } from '../services/api';
+import { formatInvoiceAmountWithVnd } from '../utils/currency';
 import {
   Bell,
   BellOff,
@@ -97,7 +98,7 @@ export default function Header() {
             id,
             iconType: inv.is_submitted ? 'verified' : 'invoice',
             title: inv.is_submitted ? 'Hóa đơn đã xác nhận' : 'Hóa đơn mới được quét',
-            message: `${inv.store_name || 'Cửa hàng'} — ${Number(inv.total_amount || 0).toLocaleString('vi-VN')} đ`,
+            message: `${inv.store_name || 'Cửa hàng'} — ${inv.invoice_type === 'Document/Form' ? 'Tài liệu / Biểu mẫu' : formatInvoiceAmountWithVnd(inv)}`,
             time: inv.date || 'Gần đây',
             link: `/history/${inv.invoice_id}`,
             read: readIds.includes(id),

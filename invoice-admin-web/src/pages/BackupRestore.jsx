@@ -92,7 +92,7 @@ export default function BackupRestore() {
             </div>
             <div>
               <div style={{ fontSize: '16px', fontWeight: '700', marginBottom: '4px' }}>Sao lưu dữ liệu</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Tạo bản sao lưu tài khoản, hóa đơn và lịch sử.</div>
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Sao lưu tài khoản, dữ liệu hóa đơn (Weaviate), ảnh gốc và lịch sử chat.</div>
             </div>
           </div>
           <button className="btn btn-primary" onClick={handleBackup} disabled={isBackingUp}>

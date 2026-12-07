@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import unicodedata
 import datetime
@@ -24,8 +25,17 @@ from database import (
     save_chat_history
 )
 
-# Import service gọi AI
+# Import service gọi AI & Đa tiền tệ
 from llm_service import call_llm_with_retry
+from currency_service import (
+    normalize_currency_code,
+    get_rate_to_vnd,
+    convert_to_vnd,
+    format_currency_amount,
+    format_vnd,
+    format_amount_with_vnd,
+    enrich_invoice_currency_fields,
+)
 
 # Khởi tạo Router
 router = APIRouter()
@@ -113,33 +123,56 @@ def clean_answer_text(text: str) -> str:
 
 
 def _fmt_vnd(val: float) -> str:
-    return f"{float(val or 0):,.0f}".replace(",", ".") + "đ"
+    return format_vnd(val)
+
+
+def _fmt_item_money(val: float, currency: str = "VND", rate: float = 1.0) -> str:
+    curr = normalize_currency_code(currency)
+    if curr == "VND":
+        return format_vnd(val)
+    return format_amount_with_vnd(val, curr, rate)
 
 
 def build_invoice_analytics_context(
-    items: list, invoice_type: str = "Other"
+    items: list,
+    invoice_type: str = "Other",
+    currency: str = "VND",
+    exchange_rate: float = 1.0,
+    mixed_currencies: bool = False,
 ) -> str:
-  """Tính toán chính xác bằng Python cho cả Hóa đơn (SROIE) và Tài liệu Biểu mẫu (FUNSD)."""
+  """Tính toán chính xác bằng Python cho cả Hóa đơn đa tiền tệ (SROIE) và Tài liệu Biểu mẫu (FUNSD)."""
   if not items:
     return "Không có thông tin chi tiết món hàng / trường dữ liệu."
+
+  base_curr = normalize_currency_code(currency)
+  base_rate = 1.0 if base_curr == "VND" else (float(exchange_rate) if exchange_rate and float(exchange_rate) > 1.0 else get_rate_to_vnd(base_curr))
 
   valid_items = []
   for item in items:
     name = str(item.get("item_name", "") or "").strip()
     if not name:
       continue
-    qty = int(item.get("quantity", 1) or 1)
+    it_curr = normalize_currency_code(item.get("currency") or base_curr)
+    it_rate = float(item.get("exchange_rate") or (base_rate if it_curr == base_curr else get_rate_to_vnd(it_curr)))
+    qty_f = float(item.get("quantity", 1) if item.get("quantity") is not None else 1)
+    qty = int(qty_f) if qty_f == int(qty_f) else round(qty_f, 3)
     tot = float(item.get("total_price", 0.0) or 0.0)
     unit = float(item.get("unit_price", 0.0) or 0.0)
     if unit <= 0 and tot > 0 and qty > 0:
       unit = round(tot / qty, 2)
     elif tot <= 0 and unit > 0 and qty > 0:
       tot = round(unit * qty, 2)
+    unit_vnd = convert_to_vnd(unit, it_curr, it_rate)
+    tot_vnd = convert_to_vnd(tot, it_curr, it_rate)
     valid_items.append({
         "item_name": name,
         "quantity": qty,
         "unit_price": unit,
         "total_price": tot,
+        "unit_price_vnd": unit_vnd,
+        "total_price_vnd": tot_vnd,
+        "currency": it_curr,
+        "exchange_rate": it_rate,
     })
 
   if not valid_items:
@@ -161,16 +194,17 @@ def build_invoice_analytics_context(
   line_items_count = len(valid_items)
   total_units_count = sum(x["quantity"] for x in valid_items)
   total_items_amount = sum(x["total_price"] for x in valid_items)
+  total_items_vnd = sum(x["total_price_vnd"] for x in valid_items)
 
   lines_str = "1. DANH SÁCH TỪNG DÒNG HÀNG (LINE ITEMS) TRÊN HÓA ĐƠN:\n"
   for idx, x in enumerate(valid_items, 1):
     lines_str += (
         f"   - Dòng {idx}: {x['item_name']} | Số lượng: {x['quantity']} |"
-        f" Đơn giá: {_fmt_vnd(x['unit_price'])} | Thành tiền:"
-        f" {_fmt_vnd(x['total_price'])}\n"
+        f" Đơn giá: {_fmt_item_money(x['unit_price'], x['currency'], x['exchange_rate'])} | Thành tiền:"
+        f" {_fmt_item_money(x['total_price'], x['currency'], x['exchange_rate'])}\n"
     )
 
-  # Gộp các dòng trùng tên
+  # Gộp các dòng trùng tên (sắp xếp theo giá trị quy đổi VNĐ để chính xác cả khi nhiều ngoại tệ)
   grouped_map = {}
   for x in valid_items:
     key = x["item_name"].upper().strip()
@@ -180,18 +214,29 @@ def build_invoice_analytics_context(
           "line_count": 0,
           "total_quantity": 0,
           "unit_price": x["unit_price"],
+          "unit_price_vnd": x["unit_price_vnd"],
           "total_spend": 0.0,
+          "total_spend_vnd": 0.0,
+          "currency": x["currency"],
+          "exchange_rate": x["exchange_rate"],
       }
     grouped_map[key]["line_count"] += 1
     grouped_map[key]["total_quantity"] += x["quantity"]
     grouped_map[key]["total_spend"] += x["total_price"]
-    if x["unit_price"] > 0:
+    grouped_map[key]["total_spend_vnd"] += x["total_price_vnd"]
+    if x["unit_price_vnd"] > grouped_map[key]["unit_price_vnd"]:
       grouped_map[key]["unit_price"] = x["unit_price"]
+      grouped_map[key]["unit_price_vnd"] = x["unit_price_vnd"]
+      grouped_map[key]["currency"] = x["currency"]
+      grouped_map[key]["exchange_rate"] = x["exchange_rate"]
+    if mixed_currencies and grouped_map[key]["currency"] != x["currency"]:
+      grouped_map[key]["currency"] = "VND"
+      grouped_map[key]["total_spend"] = grouped_map[key]["total_spend_vnd"]
 
   unique_products_count = len(grouped_map)
   grouped_list = sorted(
       grouped_map.values(),
-      key=lambda g: (g["total_spend"], g["unit_price"]),
+      key=lambda g: (g["total_spend_vnd"], g["unit_price_vnd"]),
       reverse=True,
   )
 
@@ -200,20 +245,45 @@ def build_invoice_analytics_context(
       " TIỀN CHI TIÊU TỪ CAO XUỐNG THẤP):\n"
   )
   for rank, g in enumerate(grouped_list, 1):
+    unit_disp = _fmt_vnd(g["unit_price_vnd"]) if mixed_currencies else _fmt_item_money(g["unit_price"], g["currency"], g["exchange_rate"])
+    spend_disp = _fmt_vnd(g["total_spend_vnd"]) if (mixed_currencies or g["currency"] == "VND") else _fmt_item_money(g["total_spend"], g["currency"], g["exchange_rate"])
     grouped_str += (
         f"   - Hạng {rank}: {g['item_name']} | Xuất hiện: {g['line_count']}"
         f" dòng | Tổng số lượng: {g['total_quantity']} phần | Đơn giá:"
-        f" {_fmt_vnd(g['unit_price'])}/phần | TỔNG TIỀN (sau khi gộp):"
-        f" {_fmt_vnd(g['total_spend'])}\n"
+        f" {unit_disp}/phần | TỔNG TIỀN (sau khi gộp):"
+        f" {spend_disp}\n"
     )
 
   by_unit_price = sorted(
-      grouped_map.values(), key=lambda g: g["unit_price"], reverse=True
+      grouped_map.values(), key=lambda g: g["unit_price_vnd"], reverse=True
   )
   highest_unit = by_unit_price[0]
   lowest_unit = by_unit_price[-1]
   top_spend_grouped = grouped_list[0]
   second_spend_grouped = grouped_list[1] if len(grouped_list) > 1 else None
+
+  all_sum_str = (
+      _fmt_vnd(total_items_vnd)
+      if mixed_currencies
+      else _fmt_item_money(total_items_amount, base_curr, base_rate)
+  )
+  top_spend_str = (
+      _fmt_vnd(top_spend_grouped["total_spend_vnd"])
+      if mixed_currencies
+      else _fmt_item_money(top_spend_grouped["total_spend"], top_spend_grouped["currency"], top_spend_grouped["exchange_rate"])
+  )
+  top_unit_str = (
+      _fmt_item_money(top_spend_grouped["unit_price"], top_spend_grouped["currency"], top_spend_grouped["exchange_rate"])
+  )
+  second_spend_str = (
+      (
+          _fmt_vnd(second_spend_grouped["total_spend_vnd"])
+          if mixed_currencies
+          else _fmt_item_money(second_spend_grouped["total_spend"], second_spend_grouped["currency"], second_spend_grouped["exchange_rate"])
+      )
+      if second_spend_grouped
+      else ""
+  )
 
   summary_str = (
       "\n3. CHỈ SỐ THỐNG KÊ TỔNG HỢP CHÍNH XÁC 100% (BẮT BUỘC DÙNG SỐ LIỆU"
@@ -225,25 +295,25 @@ def build_invoice_analytics_context(
       f"   - Tổng số lượng đơn vị hàng hóa (tổng số món): {total_units_count}"
       " món (đơn vị hàng hóa).\n"
       f"   - Tổng thành tiền của tất cả {line_items_count} dòng hàng:"
-      f" {_fmt_vnd(total_items_amount)}.\n"
+      f" {all_sum_str}.\n"
       "   - Loại sản phẩm khách hàng chi nhiều tiền nhất (khi gộp các dòng"
       f" trùng tên lại): {top_spend_grouped['item_name']} với tổng số tiền là"
-      f" {_fmt_vnd(top_spend_grouped['total_spend'])}"
+      f" {top_spend_str}"
       f" ({top_spend_grouped['total_quantity']} phần x"
-      f" {_fmt_vnd(top_spend_grouped['unit_price'])}, xuất hiện ở"
+      f" {top_unit_str}, xuất hiện ở"
       f" {top_spend_grouped['line_count']} dòng)"
       + (
           f", cao hơn {second_spend_grouped['item_name']}"
-          f" ({_fmt_vnd(second_spend_grouped['total_spend'])}).\n"
+          f" ({second_spend_str}).\n"
           if second_spend_grouped
           else ".\n"
       )
       + "   - Sản phẩm có đơn giá (1 đơn vị) cao nhất trên hóa đơn:"
       f" {highest_unit['item_name']} với đơn giá"
-      f" {_fmt_vnd(highest_unit['unit_price'])}.\n"
+      f" {_fmt_item_money(highest_unit['unit_price'], highest_unit['currency'], highest_unit['exchange_rate'])}.\n"
       + "   - Sản phẩm có đơn giá (1 đơn vị) thấp nhất trên hóa đơn:"
       f" {lowest_unit['item_name']} với đơn giá"
-      f" {_fmt_vnd(lowest_unit['unit_price'])}.\n"
+      f" {_fmt_item_money(lowest_unit['unit_price'], lowest_unit['currency'], lowest_unit['exchange_rate'])}.\n"
   )
 
   return lines_str + grouped_str + summary_str
@@ -273,25 +343,122 @@ def is_out_of_scope_question(q: str) -> bool:
     
     return has_out and not has_inv
 
+OLDEST_TIME_KEYWORDS = [
+    "cu nhat", "dau tien", "lan dau", "lau nhat", "som nhat",
+    "oldest", "first invoice", "earliest",
+]
+
 TIME_KEYWORDS = [
-    "gan nhat", "moi nhat", "cu nhat", "dau tien", "cuoi cung", "gan day", "moi day", 
-    "truoc do", "lan cuoi", "lan dau", "hom qua", "hom nay", "tuan truoc", "thang truoc", "nay gio"
+    "gan nhat", "moi nhat", "cu nhat", "dau tien", "cuoi cung", "gan day", "moi day",
+    "vua moi", "vua xong", "vua roi", "vua quet", "vua tai", "truoc do", "lan cuoi", "lan dau",
+    "lau nhat", "som nhat", "muon nhat", "nay gio", "dao nay", "dao gan day",
+    "hom nay", "hom qua", "hom kia", "sang nay", "trua nay", "chieu nay", "toi nay", "toi qua", "dem qua",
+    "tuan nay", "tuan truoc", "tuan qua", "thang nay", "thang truoc", "thang qua", "dau thang", "cuoi thang",
+    "nam nay", "nam ngoai", "nam truoc", "quy nay", "quy truoc",
+    "theo ngay", "theo thang", "theo nam", "theo thoi gian", "sap xep theo ngay",
+    "lich su mua", "lich su chi tieu", "tu ngay", "den ngay",
+    "latest", "newest", "oldest", "earliest", "recent", "recently", "yesterday", "today",
+    "last week", "last month", "this week", "this month", "this year", "first invoice", "last invoice",
+]
+
+TIME_REGEX_PATTERNS = [
+    r'\bthang\s*(?:0?[1-9]|1[0-2])\b',
+    r'\bquy\s*[1-4]\b',
+    r'\bnam\s*20\d{2}\b',
+    r'\b\d+\s*(?:ngay|tuan|thang|nam|gio|tieng)\s*(?:qua|truoc|gan day|nay|do lai)\b',
+    r'\bngay\s+\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b',
 ]
 
 COMPARE_KEYWORDS = [
-    "lon nhat", "nho nhat", "dat nhat", "re nhat", "cao nhat", "thap nhat", "nhieu nhat", "it nhat",
-    "tong tat ca", "tat ca hoa don", "bao nhieu hoa don", "may hoa don", "tong tien", "bao nhieu",
-    "tong cong", "tat ca", "tong so", "may cai", "danh sach", "liet ke", "nhieu tien nhat", "it tien nhat"
+    "lon nhat", "nho nhat", "be nhat", "dat nhat", "mac nhat", "re nhat",
+    "cao nhat", "thap nhat", "nhieu nhat", "it nhat", "nhieu tien nhat", "it tien nhat",
+    "ton kem nhat", "tiet kiem nhat",
+    "so sanh", "so voi", "chenh lech", "hon kem",
+    "dat hon", "mac hon", "re hon", "cao hon", "thap hon", "nhieu hon", "it hon", "lon hon", "nho hon",
+    "xep hang", "thu hang", "binh quan", "trung binh",
+    "tong tat ca", "tat ca hoa don", "toan bo hoa don", "tat ca chung tu", "toan bo chung tu",
+    "bao nhieu hoa don", "may hoa don", "bao nhieu chung tu", "may chung tu",
+    "tong chi tieu", "tong so tien", "tong chi phi",
+    "tieu het bao nhieu", "da chi bao nhieu", "da tieu bao nhieu", "chi het bao nhieu",
+    "tong cong tat ca", "liet ke tat ca", "danh sach hoa don", "danh sach cua hang", "danh sach quan",
+    "nhung hoa don nao", "cac hoa don nao", "thong ke chi tieu", "thong ke hoa don",
+    "most expensive", "cheapest", "highest", "lowest", "compare",
+    "total spend", "total spending", "average", "all invoices",
 ]
 
+COMPARE_REGEX_PATTERNS = [
+    r'\btop\s*\d+\b',
+    r'\b(?:tren|duoi|vuot|vuot qua|tu)\s+\d[\d\.,]*\s*(?:k|nghin|ngan|trieu|tr|d|dong|vnd)\b',
+    r'\bgiua\s+.+\s+(?:va|voi)\s+',
+]
+
+
+def _contains_any_phrase(text_norm: str, phrases: list) -> bool:
+    """Kiểm tra khớp cụm từ theo ranh giới từ để tránh bắt nhầm tiền tố/hậu tố."""
+    if not text_norm:
+        return False
+    for phrase in phrases:
+        if re.search(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', text_norm):
+            return True
+    return False
+
+
+def detect_oldest_time_intent(question: str) -> bool:
+    """Xác định câu hỏi thời gian có hỏi về hóa đơn cũ nhất / đầu tiên hay không."""
+    return _contains_any_phrase(_remove_diacritics(question).strip(), OLDEST_TIME_KEYWORDS)
+
+
 def classify_question(question: str) -> str:
-    """Phân loại câu hỏi: 'time', 'compare', hoặc 'normal'."""
-    question_unaccented = _remove_diacritics(question)
-    if any(kw in question_unaccented for kw in TIME_KEYWORDS):
+    """Tầng 1 (Fast-path): Phân loại nhanh câu hỏi thành 'time', 'compare' hoặc 'normal'."""
+    q_norm = _remove_diacritics(question).strip()
+    if _contains_any_phrase(q_norm, TIME_KEYWORDS) or any(re.search(p, q_norm) for p in TIME_REGEX_PATTERNS):
         return "time"
-    if any(kw in question_unaccented for kw in COMPARE_KEYWORDS):
+    if _contains_any_phrase(q_norm, COMPARE_KEYWORDS) or any(re.search(p, q_norm) for p in COMPARE_REGEX_PATTERNS):
         return "compare"
     return "normal"
+
+
+def classify_and_rewrite_with_llm(question: str) -> dict:
+    """Tầng 2 (Fallback): Gọi Gemini 1 lần vừa phân loại ý định ('time'|'compare'|'normal') vừa trích xuất từ khóa tìm kiếm."""
+    fallback = {
+        "question_type": "normal",
+        "is_oldest": False,
+        "search_keywords": str(question or "").strip(),
+    }
+    router_prompt = f"""Bạn là bộ định tuyến truy vấn (Intent Router) cho hệ thống quản lý hóa đơn và chứng từ.
+Hãy phân loại câu hỏi sau thành ĐÚNG 1 trong 3 loại và trích xuất từ khóa tìm kiếm:
+1. "time": Câu hỏi lọc, sắp xếp hoặc tìm kiếm chứng từ theo mốc/khoảng thời gian, thứ tự tải lên, độ mới/cũ (kể cả cách nói tự nhiên/tiếng lóng). Đặt "is_oldest": true CHỈ KHI hỏi hóa đơn cũ nhất, đầu tiên, sớm nhất hoặc mở hàng.
+2. "compare": Câu hỏi so sánh nhiều hóa đơn/quán/món với nhau, tìm lớn nhất/nhỏ nhất/đắt nhất/rẻ nhất/chát nhất, lọc theo ngưỡng tiền, tính tổng chi tiêu/trung bình/thống kê toàn hệ thống, hoặc liệt kê toàn bộ hóa đơn/cửa hàng.
+3. "normal": Câu hỏi tra cứu thông tin cụ thể trên một hóa đơn/cửa hàng/món hàng/biểu mẫu nhất định (ví dụ: tổng tiền quán A là bao nhiêu, địa chỉ quán B, ngày mua của hóa đơn C, giá món D, tên bên B trong hợp đồng).
+
+Câu hỏi: {json.dumps(str(question or ""), ensure_ascii=False)}
+
+CHỈ TRẢ VỀ ĐÚNG 1 JSON HỢP LỆ theo mẫu (không thêm chữ hay giải thích nào khác):
+{{"question_type": "time|compare|normal", "is_oldest": false, "search_keywords": "tu khoa 1, tu khoa 2"}}"""
+
+    try:
+        raw_resp = call_llm_with_retry(router_prompt, response_mime_type="application/json")
+        cleaned = str(raw_resp or "").strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r'^```(?:json)?\s*', '', cleaned, flags=re.IGNORECASE)
+            cleaned = re.sub(r'\s*```$', '', cleaned)
+        match = re.search(r'\{.*\}', cleaned, re.DOTALL)
+        if not match:
+            return fallback
+        parsed = json.loads(match.group(0))
+        q_type = str(parsed.get("question_type", "normal")).strip().lower()
+        if q_type not in ("time", "compare", "normal"):
+            q_type = "normal"
+        is_oldest = bool(parsed.get("is_oldest", False)) if q_type == "time" else False
+        kw = str(parsed.get("search_keywords") or "").strip() or fallback["search_keywords"]
+        return {
+            "question_type": q_type,
+            "is_oldest": is_oldest,
+            "search_keywords": kw,
+        }
+    except Exception as e:
+        print(f"[WARN RAG Router] Tier-2 Gemini fallback lỗi, dùng mặc định 'normal': {e}")
+        return fallback
 
 # ==========================================
 # --- API ĐỢT 7 & 8: HỎI ĐÁP RAG THÔNG MINH (ĐÃ BẢO MẬT BẰNG JWT) ---
@@ -331,6 +498,7 @@ async def ask_question(request: QA_Request, current_user: dict = Depends(get_cur
         if not all_items:
             all_items = search_relevant_items(request.question, request.invoice_id, user_id=int(user_id))
             
+        enrich_invoice_currency_fields(invoice)
         inv_type = str(invoice.get("invoice_type") or "").strip()
         is_doc_form = (
             inv_type == "Document/Form"
@@ -340,8 +508,17 @@ async def ask_question(request: QA_Request, current_user: dict = Depends(get_cur
                 and all(float(i.get("total_price") or 0.0) <= 0 for i in all_items)
             )
         )
-        analytics_str = build_invoice_analytics_context(all_items, invoice_type="Document/Form" if is_doc_form else inv_type)
+        inv_curr = normalize_currency_code(invoice.get("currency") or "VND")
+        inv_rate = float(invoice.get("exchange_rate") or 1.0)
+        analytics_str = build_invoice_analytics_context(
+            all_items,
+            invoice_type="Document/Form" if is_doc_form else inv_type,
+            currency=inv_curr,
+            exchange_rate=inv_rate,
+            mixed_currencies=False,
+        )
         tax_val = float(invoice.get("tax_amount") or 0.0)
+        tot_val = float(invoice.get("total_amount") or 0.0)
 
         if is_doc_form:
             context = f"""
@@ -358,18 +535,20 @@ Nội dung OCR & toàn bộ chi tiết trên mặt tài liệu / biểu mẫu (b
 {invoice.get('raw_text')}
 """
         else:
+            rate_note = f" (Tỷ giá: 1 {inv_curr} = {format_vnd(inv_rate)})" if inv_curr != "VND" else ""
             context = f"""
 Thông tin tổng quan hóa đơn (Chunk Cha):
 - Tên cửa hàng: {invoice.get('store_name')}
 - Địa chỉ: {invoice.get('store_address')}
 - Ngày mua: {invoice.get('date')}
-- Tổng tiền hóa đơn: {float(invoice.get('total_amount') or 0):,.0f}đ
-- Tiền thuế GTGT (VAT): {tax_val:,.0f}đ
+- Đơn vị tiền tệ gốc: {inv_curr}{rate_note}
+- Tổng tiền hóa đơn: {format_amount_with_vnd(tot_val, inv_curr, inv_rate)}
+- Tiền thuế GTGT / VAT / GST: {format_amount_with_vnd(tax_val, inv_curr, inv_rate)}
 
 Chi tiết toàn bộ dòng hàng và thống kê toán học chính xác (Chunk Con & Analytics):
 {analytics_str}
 
-Nội dung OCR & chi tiết in trên mặt hóa đơn (bao gồm Mã số thuế, Số ĐT bàn, Hotline, Thu ngân, Quầy, Ticket, Tiền mặt, Tiền thối lại, VAT, và Dấu mộc):
+Nội dung OCR & chi tiết in trên mặt hóa đơn (bao gồm Mã số thuế, Số ĐT bàn, Hotline, Thu ngân, Quầy, Ticket, Tiền mặt, Tiền thối lại, VAT/GST, và Dấu mộc):
 {invoice.get('raw_text')}
 """
         
@@ -467,14 +646,25 @@ async def ask_question_global(request: Global_QA_Request, current_user: dict = D
                 current_user=current_user
             )
         
-        # === PHÂN LOẠI CÂU HỎI ===
+        # === PHÂN LOẠI CÂU HỎI (2 TẦNG: TỪ KHÓA FAST-PATH + GEMINI FALLBACK) ===
         question_type = classify_question(request.question)
-        is_oldest = False
-        
+        is_oldest = detect_oldest_time_intent(request.question)
+        search_keywords = request.question
+
+        if question_type == "normal":
+            llm_route = classify_and_rewrite_with_llm(request.question)
+            question_type = llm_route["question_type"]
+            if question_type == "time":
+                is_oldest = bool(llm_route.get("is_oldest", False)) or is_oldest
+            search_keywords = (llm_route.get("search_keywords") or request.question).strip()
+            print(
+                f"[DEBUG RAG] Tier-1='normal' -> Tier-2 Gemini='{question_type}' "
+                f"(is_oldest={is_oldest}, keywords='{search_keywords}')"
+            )
+            time.sleep(1)
+
         if question_type == "time":
             # Câu hỏi về thời gian → Lấy TẤT CẢ hóa đơn đã sắp xếp theo ngày
-            question_lower = request.question.lower()
-            is_oldest = any(kw in question_lower for kw in ["cũ nhất", "đầu tiên", "lần đầu"])
             relevant_invoices = get_all_invoices_sorted(descending=not is_oldest, user_id=int(user_id))
             print(f"[DEBUG RAG] Câu hỏi về thời gian → Lấy {len(relevant_invoices)} hóa đơn đã sắp xếp theo ngày ({'cũ→mới' if is_oldest else 'mới→cũ'})")
         elif question_type == "compare":
@@ -482,15 +672,7 @@ async def ask_question_global(request: Global_QA_Request, current_user: dict = D
             relevant_invoices = get_all_invoices_sorted(descending=True, user_id=int(user_id))
             print(f"[DEBUG RAG] Câu hỏi so sánh → Lấy {len(relevant_invoices)} hóa đơn để so sánh")
         else:
-            # Câu hỏi thông thường → dùng vector search như cũ
-            rewrite_prompt = f"""Phân tích câu hỏi sau và trích xuất ra các từ khóa danh từ, động từ cốt lõi nhất để dùng cho công cụ tìm kiếm cơ sở dữ liệu.
-Nếu câu hỏi mang tính liệt kê (tất cả quán ăn, tất cả hóa đơn), hãy thêm các từ khóa: "tên cửa hàng, quán ăn, nhà hàng, tổng tiền, mua sắm".
-Câu hỏi: '{request.question}'
-CHỈ TRẢ VỀ CÁC TỪ KHÓA, CÁCH NHAU BẰNG DẤU PHẨY. Tuyệt đối không giải thích."""
-            
-            search_keywords = call_llm_with_retry(rewrite_prompt).strip()
-            print(f"[DEBUG RAG] Từ khóa tìm kiếm đã tối ưu: {search_keywords}")
-            time.sleep(1)
+            # Câu hỏi thông thường → dùng Hybrid Vector Search (BM25 + Dense Vector) với từ khóa đã trích xuất
             relevant_invoices = global_search_invoices(search_keywords, user_id=int(user_id))
         
         is_item_query = any(w in _remove_diacritics(request.question) for w in [
@@ -520,13 +702,23 @@ CHỈ TRẢ VỀ CÁC TỪ KHÓA, CÁCH NHAU BẰNG DẤU PHẨY. Tuyệt đối
                 role_label = "Người dùng" if msg["role"] == "user" else "Trợ lý"
                 history_str += f"  {role_label}: {msg['content']}\n"
         
-        if not relevant_invoices or has_context_ref or question_type in ('compare', 'time'):
-            relevant_invoices = get_all_invoices_sorted(descending=True, user_id=int(user_id))
+        if not relevant_invoices or (has_context_ref and question_type == "normal"):
+            relevant_invoices = get_all_invoices_sorted(
+                descending=(not is_oldest if question_type == "time" else True),
+                user_id=int(user_id),
+            )
             print(f"[DEBUG RAG] Bổ sung danh sách hóa đơn: {len(relevant_invoices)} hóa đơn")
         
-        context_str = "DỮ LIỆU TỔNG QUAN CÁC HÓA ĐƠN (ĐÃ SẮP XẾP THEO THỜI GIAN IMPORT TỪ GẦN NHẤT ĐẾN CŨ NHẤT):\n" if question_type == "time" else "DỮ LIỆU TỔNG QUAN CÁC HÓA ĐƠN (SẮP XẾP TỪ IMPORT MỚI NHẤT ĐẾN CŨ NHẤT):\n"
+        if question_type == "time":
+            order_desc = "TỪ CŨ NHẤT ĐẾN MỚI NHẤT" if is_oldest else "TỪ GẦN NHẤT ĐẾN CŨ NHẤT"
+            context_str = f"DỮ LIỆU TỔNG QUAN CÁC HÓA ĐƠN (ĐÃ SẮP XẾP THEO THỜI GIAN IMPORT {order_desc}):\n"
+        else:
+            context_str = "DỮ LIỆU TỔNG QUAN CÁC HÓA ĐƠN (SẮP XẾP TỪ IMPORT MỚI NHẤT ĐẾN CŨ NHẤT):\n"
         
+        commercial_invs = []
+        doc_invs = []
         for idx, inv in enumerate(relevant_invoices):
+            enrich_invoice_currency_fields(inv)
             store_name = inv.get('store_name')
             store_name_display = store_name if store_name and store_name.strip() else "Không rõ tên cửa hàng / tiêu đề"
             store_address = inv.get('store_address')
@@ -538,25 +730,55 @@ CHỈ TRẢ VỀ CÁC TỪ KHÓA, CÁCH NHAU BẰNG DẤU PHẨY. Tuyệt đối
             
             order_note = f" [Vị trí {idx+1} - {'mới nhất' if idx == 0 and not is_oldest else 'cũ nhất' if idx == 0 and is_oldest else ''}]" if question_type == "time" else ""
             raw_t = repr(inv.get('raw_text', ''))
+            inv_curr = normalize_currency_code(inv.get('currency') or 'VND')
+            inv_rate = float(inv.get('exchange_rate') or 1.0)
             tax_amt = float(inv.get('tax_amount') or 0.0)
+            tot_amt = float(inv.get('total_amount') or 0.0)
             if inv_type == "Document/Form":
+                doc_invs.append(inv)
                 context_str += (
                     f"- Tài liệu/Biểu mẫu (FUNSD) {inv.get('invoice_id')}: Tiêu đề '{store_name_display}', "
                     f"Đơn vị/Địa chỉ/Người đăng ký: '{store_address_display}', ngày tài liệu {inv.get('date')}, "
                     f"tải lên lúc {upload_str}{order_note}. Nội dung OCR thô: {raw_t}\n"
                 )
             else:
+                commercial_invs.append(inv)
                 context_str += (
-                    f"- Hóa đơn ({inv_type}) {inv.get('invoice_id')}: Quán {store_name_display}, Địa chỉ: '{store_address_display}', "
-                    f"ngày mua {inv.get('date')}, tải lên lúc {upload_str}, tổng tiền {inv.get('total_amount')}đ, "
-                    f"Tiền thuế GTGT (VAT): {tax_amt:,.0f}đ{order_note}. Nội dung OCR thô: {raw_t}\n"
+                    f"- Hóa đơn ({inv_type}, tiền tệ {inv_curr}) {inv.get('invoice_id')}: Quán {store_name_display}, Địa chỉ: '{store_address_display}', "
+                    f"ngày mua {inv.get('date')}, tải lên lúc {upload_str}, tổng tiền {format_amount_with_vnd(tot_amt, inv_curr, inv_rate)}, "
+                    f"Tiền thuế VAT/GST: {format_amount_with_vnd(tax_amt, inv_curr, inv_rate)}{order_note}. Nội dung OCR thô: {raw_t}\n"
                 )
+
+        total_spend_all = sum(float(inv.get('total_amount_vnd') or 0.0) for inv in commercial_invs)
+        priced_invs = [inv for inv in commercial_invs if float(inv.get('total_amount_vnd') or 0.0) > 0]
+        highest_inv = max(priced_invs, key=lambda x: float(x.get('total_amount_vnd') or 0.0)) if priced_invs else None
+        lowest_inv = min(priced_invs, key=lambda x: float(x.get('total_amount_vnd') or 0.0)) if priced_invs else None
+        context_str += (
+            "\nTHỐNG KÊ TỔNG HỢP CHÍNH XÁC 100% TOÀN HỆ THỐNG (ĐÃ QUY ĐỔI ĐỒNG BỘ SANG VNĐ — BẮT BUỘC DÙNG CHÍNH XÁC SỐ LIỆU NÀY KHI TRẢ LỜI):\n"
+            f"- Tổng số chứng từ đang lưu: {len(relevant_invoices)} ({len(commercial_invs)} hóa đơn mua hàng, {len(doc_invs)} tài liệu/biểu mẫu).\n"
+            f"- Tổng chi tiêu tích lũy của tất cả hóa đơn (đã quy đổi VNĐ): {_fmt_vnd(total_spend_all)}.\n"
+        )
+        if highest_inv:
+            h_amt_str = format_amount_with_vnd(highest_inv.get('total_amount') or 0.0, highest_inv.get('currency') or 'VND', highest_inv.get('exchange_rate') or 1.0)
+            context_str += (
+                f"- Hóa đơn có giá trị quy đổi cao nhất: {highest_inv.get('store_name') or 'Không rõ'} "
+                f"(ngày {highest_inv.get('date') or 'Không rõ'}) với tổng tiền {h_amt_str}.\n"
+            )
+        if lowest_inv:
+            l_amt_str = format_amount_with_vnd(lowest_inv.get('total_amount') or 0.0, lowest_inv.get('currency') or 'VND', lowest_inv.get('exchange_rate') or 1.0)
+            context_str += (
+                f"- Hóa đơn có giá trị quy đổi thấp nhất (> 0đ): {lowest_inv.get('store_name') or 'Không rõ'} "
+                f"(ngày {lowest_inv.get('date') or 'Không rõ'}) với tổng tiền {l_amt_str}.\n"
+            )
             
         context_str += "\nDỮ LIỆU CHI TIẾT CÁC MÓN HÀNG (SROIE) VÀ TRƯỜNG THÔNG TIN TÀI LIỆU (FUNSD):\n"
         if relevant_items:
+            distinct_currs = set()
             for item in relevant_items:
                 store = item.get('store_name', '')
                 date = item.get('date', '')
+                it_curr = normalize_currency_code(item.get('currency') or 'VND')
+                it_rate = float(item.get('exchange_rate') or 1.0)
                 price = float(item.get('total_price', 0.0) or item.get('unit_price', 0.0) or 0.0)
                 unit_p = float(item.get('unit_price', 0.0) or price)
                 store_info = f", Chứng từ: {store}" if store else ""
@@ -564,8 +786,9 @@ CHỈ TRẢ VỀ CÁC TỪ KHÓA, CÁCH NHAU BẰNG DẤU PHẨY. Tuyệt đối
                 if price <= 0 and unit_p <= 0:
                     context_str += f"- Trường thông tin (Key-Value): '{item.get('item_name')}' ({store_info.lstrip(', ')}{date_info})\n"
                 else:
-                    context_str += f"- Món: '{item.get('item_name')}' | Đơn giá: {unit_p:,.0f}đ | Thành tiền: {price:,.0f}đ (Số lượng: {item.get('quantity', 1)}{store_info}{date_info})\n"
-            context_str += "\nTHỐNG KÊ GỘP DÒNG TRÙNG TÊN & SỐ LƯỢNG:\n" + build_invoice_analytics_context(relevant_items) + "\n"
+                    distinct_currs.add(it_curr)
+                    context_str += f"- Món: '{item.get('item_name')}' | Đơn giá: {_fmt_item_money(unit_p, it_curr, it_rate)} | Thành tiền: {_fmt_item_money(price, it_curr, it_rate)} (Số lượng: {item.get('quantity', 1)}{store_info}{date_info})\n"
+            context_str += "\nTHỐNG KÊ GỘP DÒNG TRÙNG TÊN & SỐ LƯỢNG:\n" + build_invoice_analytics_context(relevant_items, mixed_currencies=len(distinct_currs) > 1 or any(c != "VND" for c in distinct_currs)) + "\n"
         else:
             context_str += "- Hiện tại không có dữ liệu món hàng / trường thông tin cụ thể.\n"
         

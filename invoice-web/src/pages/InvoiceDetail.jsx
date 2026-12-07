@@ -3,6 +3,20 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getInvoiceDetail, deleteInvoice, updateInvoice } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  CURRENCY_LIST,
+  detectClientCurrency,
+  getCurrencyMeta,
+  getInvoiceExchangeRate,
+  getInvoiceVndAmount,
+  getCrossExchangeRate,
+  convertBetweenCurrencies,
+  isForeignCurrency,
+  roundByCurrency,
+  convertToVnd,
+  formatMoney,
+  formatVND,
+} from '../utils/currency';
+import {
   ArrowLeft,
   Trash2,
   Lock,
@@ -35,6 +49,7 @@ export default function InvoiceDetail() {
   const [editableItems, setEditableItems] = useState([]);
   const [savingFields, setSavingFields] = useState(false);
   const [confirmRemoveFieldIdx, setConfirmRemoveFieldIdx] = useState(null);
+  const [targetCurrency, setTargetCurrency] = useState('VND');
 
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem('app_auto_switch_text') === 'true' ? 'raw' : 'structured';
@@ -50,15 +65,16 @@ export default function InvoiceDetail() {
       const res = await getInvoiceDetail(id);
       const data = res.data?.data || res.data;
       setInvoice(data);
+      const curr = detectClientCurrency(data);
       setEditableItems(
         Array.isArray(data?.items)
           ? data.items.map((it) => ({
               name: it.item_name || it.name || '',
               item_name: it.item_name || it.name || '',
               unit: it.unit || '',
-              quantity: Number(it.quantity) || 1,
-              unit_price: Math.round(Number(it.unit_price) || 0),
-              total_price: Math.round(Number(it.total_price) || 0),
+              quantity: Number(it.quantity ?? 1),
+              unit_price: roundByCurrency(it.unit_price, curr),
+              total_price: roundByCurrency(it.total_price, curr),
             }))
           : []
       );
@@ -97,31 +113,40 @@ export default function InvoiceDetail() {
 
   const saveUpdatedItemsToBackend = async (itemsToSave = editableItems) => {
     if (!invoice) return;
+    const invCurr = detectClientCurrency(invoice);
+    const invRate = getInvoiceExchangeRate(invoice);
     const cleaned = itemsToSave
       .map((it) => {
         const cleanName = String(it.name || it.item_name || '').trim();
+        const qtyNum = Number(it.quantity);
         return {
           name: cleanName,
           item_name: cleanName,
           unit: String(it.unit || '').trim(),
-          quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
-          unit_price: Math.round(Number(it.unit_price) || 0),
-          total_price: Math.round(Number(it.total_price) || 0),
+          quantity: Number.isNaN(qtyNum) || qtyNum < 0 ? 1 : qtyNum,
+          unit_price: roundByCurrency(it.unit_price, invCurr),
+          total_price: roundByCurrency(it.total_price, invCurr),
         };
       })
       .filter((it) => it.name !== '');
 
     setSavingFields(true);
     try {
+      const cleanTotal = roundByCurrency(invoice.total_amount, invCurr);
+      const cleanTax = roundByCurrency(invoice.tax_amount, invCurr);
+      const cleanSubtotal = roundByCurrency(invoice.subtotal, invCurr);
       const payload = {
         invoice_id: invoice.invoice_id || id,
         store_name: invoice.store_name || 'Chưa xác định',
         store_address: invoice.store_address || '',
         date: invoice.date || '',
         invoice_type: invoice.invoice_type || 'Document/Form',
-        subtotal: Math.round(Number(invoice.subtotal) || 0),
-        tax_amount: Math.round(Number(invoice.tax_amount) || 0),
-        total_amount: Math.round(Number(invoice.total_amount) || 0),
+        currency: invCurr,
+        exchange_rate: invRate,
+        total_amount_vnd: getInvoiceVndAmount(invoice),
+        subtotal: cleanSubtotal,
+        tax_amount: cleanTax,
+        total_amount: cleanTotal,
         items: cleaned,
         raw_text: invoice.raw_text || '',
         image_path: invoice.image_path || '',
@@ -200,6 +225,20 @@ export default function InvoiceDetail() {
     (Number(invoice.total_amount || 0) === 0 &&
       items.length > 0 &&
       items.every((it) => Number(it.total_price || 0) === 0));
+  const invCurrency = isDocForm ? 'VND' : detectClientCurrency(invoice);
+  const currencyMeta = getCurrencyMeta(invCurrency);
+  const targetMeta = getCurrencyMeta(targetCurrency);
+  const foreignMode = !isDocForm && isForeignCurrency(invCurrency);
+  const invExchangeRate = foreignMode ? getInvoiceExchangeRate(invoice) : 1;
+  const conversionActive = !isDocForm && invCurrency !== targetCurrency;
+  const displayTargetRate = conversionActive
+    ? getCrossExchangeRate(invCurrency, targetCurrency, foreignMode ? invExchangeRate : null)
+    : 1;
+  const formatOrig = (val) => formatMoney(val, invCurrency);
+  const formatTarget = (val) =>
+    targetCurrency === 'VND' && foreignMode
+      ? formatVND(convertToVnd(val, invCurrency, invExchangeRate))
+      : formatMoney(convertBetweenCurrencies(val, invCurrency, targetCurrency, displayTargetRate), targetCurrency);
 
   return (
     <div style={{ maxWidth: '860px', margin: '0 auto' }}>
@@ -302,16 +341,62 @@ export default function InvoiceDetail() {
                       : invoice.invoice_type || 'Other'}
                   </td>
                 </tr>
+                {!isDocForm && (
+                  <tr>
+                    <td>Đơn vị tiền tệ</td>
+                    <td>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                        <div>
+                          <strong>{invCurrency} ({currencyMeta.symbol})</strong> — {currencyMeta.country}
+                          {conversionActive && (
+                            <span style={{ marginLeft: '10px', color: 'var(--text-muted)', fontSize: '12.5px' }}>
+                              (Tỷ giá: 1 {invCurrency} = {displayTargetRate.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} {targetMeta.symbol})
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Quy đổi sang:</span>
+                          <select
+                            className="form-input form-input-sm"
+                            style={{ width: 'auto', minWidth: '170px', padding: '4px 8px', fontSize: '12.5px' }}
+                            value={targetCurrency}
+                            onChange={(e) => setTargetCurrency(e.target.value)}
+                          >
+                            {CURRENCY_LIST.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.code} ({c.symbol}) — {c.country}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {!isDocForm && invoice.tax_amount > 0 && (
                   <tr>
                     <td>{t('tax_vat')}</td>
-                    <td>{formatCurrency(invoice.tax_amount)}</td>
+                    <td>
+                      {formatOrig(invoice.tax_amount)}
+                      {conversionActive && (
+                        <span style={{ marginLeft: '8px', color: '#10b981', fontWeight: 600 }}>
+                          (≈ {formatTarget(invoice.tax_amount)})
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 )}
                 {!isDocForm && (
                   <tr className="total-row">
                     <td>{t('total_payment')}</td>
-                    <td>{formatCurrency(invoice.total_amount)}</td>
+                    <td>
+                      {formatOrig(invoice.total_amount)}
+                      {conversionActive && (
+                        <span style={{ marginLeft: '10px', color: '#10b981', fontWeight: 700, fontSize: '14px' }}>
+                          (≈ {targetCurrency === 'VND' ? formatVND(getInvoiceVndAmount(invoice)) : formatTarget(invoice.total_amount)})
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 )}
               </tbody>
@@ -456,8 +541,9 @@ export default function InvoiceDetail() {
                       <th>{t('col_name')}</th>
                       <th style={{ textAlign: 'center' }}>{t('col_unit') || 'Đơn vị'}</th>
                       <th style={{ textAlign: 'center' }}>{t('col_quantity')}</th>
-                      <th style={{ textAlign: 'right' }}>{t('col_unit_price')}</th>
-                      <th style={{ textAlign: 'right' }}>{t('col_total')}</th>
+                      <th style={{ textAlign: 'right' }}>{t('col_unit_price')} ({currencyMeta.symbol})</th>
+                      <th style={{ textAlign: 'right' }}>{t('col_total')} ({currencyMeta.symbol})</th>
+                      {conversionActive && <th style={{ textAlign: 'right' }}>Quy đổi ({targetCurrency})</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -468,10 +554,15 @@ export default function InvoiceDetail() {
                           {item.unit || '—'}
                         </td>
                         <td style={{ textAlign: 'center' }}>{item.quantity}</td>
-                        <td style={{ textAlign: 'right' }}>{formatCurrency(item.unit_price)}</td>
+                        <td style={{ textAlign: 'right' }}>{formatOrig(item.unit_price)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                          {formatCurrency(item.total_price)}
+                          {formatOrig(item.total_price)}
                         </td>
+                        {conversionActive && (
+                          <td style={{ textAlign: 'right', color: '#10b981', fontWeight: 600 }}>
+                            ≈ {formatTarget(item.total_price)}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

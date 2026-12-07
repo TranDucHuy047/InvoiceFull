@@ -376,8 +376,9 @@ async def delete_user(user_id: int, admin: dict = Depends(get_current_admin)):
 @router.get("/api/admin/invoices", tags=["Admin"], summary="Lấy danh sách tất cả hóa đơn toàn hệ thống")
 async def get_all_system_invoices(admin: dict = Depends(get_current_admin)):
     """API cho màn hình Quản lý Hóa đơn của Admin (chỉ xem metadata)"""
+    from currency_service import enrich_invoice_currency_fields
     try:
-        query = client.query.get("Invoice", ["invoice_id", "store_name", "date", "total_amount", "user_id"])
+        query = client.query.get("Invoice", ["invoice_id", "store_name", "store_address", "date", "invoice_type", "currency", "exchange_rate", "total_amount_vnd", "total_amount", "user_id", "raw_text"])
         query = query.with_where({"path": ["is_deleted"], "operator": "NotEqual", "valueBoolean": True})
         query = query.with_limit(1000).do()
         
@@ -393,6 +394,10 @@ async def get_all_system_invoices(admin: dict = Depends(get_current_admin)):
         conn.close()
         
         for inv in invoices:
+            if not inv.get("invoice_type"):
+                inv["invoice_type"] = "Other"
+            enrich_invoice_currency_fields(inv)
+            inv.pop("raw_text", None)
             uid = inv.get("user_id")
             if uid is not None and uid in users_dict:
                 inv["user_name"] = users_dict[uid]
@@ -405,31 +410,84 @@ async def get_all_system_invoices(admin: dict = Depends(get_current_admin)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+def _build_user_growth_chart(created_dates: list, total_users: int, months: int = 6) -> list:
+    """Tính chuỗi tăng trưởng tài khoản tích lũy thực tế qua 6 tháng gần nhất."""
+    from datetime import datetime
+    now = datetime.now()
+    parsed_ym = []
+    legacy_count = 0
+    for raw in created_dates:
+        dt = None
+        if raw:
+            s = str(raw).strip().replace("T", " ").split(".")[0].rstrip("Z")
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                try:
+                    dt = datetime.strptime(s, fmt)
+                    break
+                except ValueError:
+                    continue
+        if dt is not None:
+            parsed_ym.append((dt.year, dt.month))
+        else:
+            legacy_count += 1
+
+    points = []
+    for offset in range(months - 1, -1, -1):
+        m_idx = (now.year * 12 + (now.month - 1)) - offset
+        y = m_idx // 12
+        m = (m_idx % 12) + 1
+        cum_users = legacy_count + sum(1 for uy, um in parsed_ym if (uy, um) <= (y, m))
+        if offset == 0:
+            cum_users = max(cum_users, total_users)
+        points.append({"name": f"Tháng {m}/{y}", "users": cum_users})
+    return points
+
+
 @router.get("/api/admin/statistics", tags=["Admin"], summary="Lấy số liệu thống kê tổng quan")
 async def get_admin_statistics(admin: dict = Depends(get_current_admin)):
-    # 1. Đếm tổng số User
+    # 1. Đếm tổng số User & dữ liệu tăng trưởng theo tháng
     conn = sqlite3.connect(DB_NAME, isolation_level="DEFERRED")
     cursor = conn.cursor()
     cursor.execute("SELECT COUNT(*) FROM users")
     total_users = cursor.fetchone()[0]
+    created_dates = []
+    try:
+        cursor.execute("SELECT created_at FROM users")
+        created_dates = [row[0] for row in cursor.fetchall()]
+    except Exception:
+        created_dates = []
     
-    # Count reports
+    # Đếm tổng báo cáo và báo cáo chưa xử lý
     total_reports = 0
+    unresolved_reports = 0
     try:
         cursor.execute("SELECT COUNT(*) FROM reports")
         total_reports = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM reports WHERE status IS NULL OR status != 'resolved'")
+        unresolved_reports = cursor.fetchone()[0]
     except Exception:
         pass
         
     conn.commit()
     conn.close()
     
-    # 2. Đếm tổng số Hóa đơn
+    # 2. Đếm tổng số Hóa đơn đang hoạt động (không tính đã xóa)
     total_invoices = 0
     try:
-        agg_result = client.query.aggregate("Invoice").with_meta_count().do()
-        if "data" in agg_result and "Aggregate" in agg_result["data"]:
-            total_invoices = agg_result["data"]["Aggregate"]["Invoice"][0]["meta"]["count"]
+        agg_result = (
+            client.query.aggregate("Invoice")
+            .with_where({"path": ["is_deleted"], "operator": "NotEqual", "valueBoolean": True})
+            .with_meta_count()
+            .do()
+        )
+        agg_list = (agg_result or {}).get("data", {}).get("Aggregate", {}).get("Invoice") or []
+        if agg_list:
+            total_invoices = agg_list[0]["meta"]["count"]
+        else:
+            fallback_agg = client.query.aggregate("Invoice").with_meta_count().do()
+            fb_list = (fallback_agg or {}).get("data", {}).get("Aggregate", {}).get("Invoice") or []
+            if fb_list:
+                total_invoices = fb_list[0]["meta"]["count"]
     except Exception as e:
         print(f"[!] Lỗi đếm hóa đơn Weaviate: {e}")
         
@@ -447,6 +505,8 @@ async def get_admin_statistics(admin: dict = Depends(get_current_admin)):
             "total_invoices": total_invoices,
             "total_chat_queries": total_chats,
             "total_chats": total_chats,
-            "total_reports": total_reports
+            "total_reports": total_reports,
+            "unresolved_reports": unresolved_reports,
+            "user_growth_chart": _build_user_growth_chart(created_dates, total_users)
         }
     }

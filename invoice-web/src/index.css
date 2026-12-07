@@ -541,6 +541,9 @@ body {
 /* ===== MAIN CONTENT ===== */
 .main-content {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
   margin-left: 240px;
   min-height: 100vh;
   display: flex;
@@ -675,7 +678,8 @@ body {
 /* ===== PAGE CONTENT ===== */
 .page-content {
   flex: 1;
-  padding: 32px;
+  min-width: 0;
+  padding: 28px 32px 84px;
 }
 
 /* ===== BREADCRUMB ===== */
@@ -5687,33 +5691,33 @@ a.header-bc-section:hover {
 
 .kpi-grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
 
 .kpi-grid-5 {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
 
 @media (max-width: 1400px) {
   .kpi-grid-5 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 900px) {
   .kpi-grid-5 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 1150px) {
   .kpi-grid-4 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -5734,10 +5738,11 @@ a.header-bc-section:hover {
 }
 
 .kpi-stat-card {
+  min-width: 0;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 16px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;

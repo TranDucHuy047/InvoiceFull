@@ -7,6 +7,7 @@ import {
   batchRestoreInvoices,
   batchPermanentDeleteInvoices,
 } from '../services/api';
+import { formatInvoiceAmountWithVnd } from '../utils/currency';
 import {
   Trash2,
   RotateCcw,
@@ -363,7 +364,9 @@ export default function Trash() {
         <div className="trash-list">
           {filteredTrash.map((inv) => {
             const isSelected = selectedIds.includes(inv.invoice_id);
-            const formattedAmt = formatAmount(inv.total_amount);
+            const isDoc = inv.invoice_type === 'Document/Form';
+            const formattedAmt =
+              !isDoc && Number(inv.total_amount) > 0 ? formatInvoiceAmountWithVnd(inv) : null;
 
             return (
               <div
